@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { buildAction, parseShortcuts } from '../src/actions.js';
 import { ask, newConversation } from '../src/brain.js';
 import { cleanForSpeech, takeSentences } from '../src/speaker.js';
-import { afterWakeWord } from '../src/voice.js';
+import { afterWakeWord, withoutName } from '../src/voice.js';
 import { summarize } from '../src/lookup.js';
-import { answerOffline, calculate, voicePackPhrases } from '../src/offline.js';
+import { answerOffline, calculate, SAY, voicePackPhrases } from '../src/offline.js';
 import { numberPieces } from '../src/numbers.js';
 import { weatherReply } from '../src/lookup.js';
 
@@ -81,10 +81,10 @@ test('voz: separa frases y limpia el texto', () => {
 });
 
 test('activación: reconoce el nombre y toma lo que sigue', () => {
-  assert.equal(afterWakeWord('oye Carlos, ¿qué hora es?'), 'qué hora es?');
-  assert.equal(afterWakeWord('Karlos'), '');
+  assert.equal(afterWakeWord('oye Riqui, ¿qué hora es?'), 'qué hora es?');
+  assert.equal(afterWakeWord('Ricky'), '');
   assert.equal(afterWakeWord('estamos hablando de otra cosa'), null);
-  assert.equal(afterWakeWord('la Carlota'), null);
+  assert.equal(afterWakeWord('Enrique'), null);
 });
 
 test('números: se componen con trozos grabados', () => {
@@ -109,7 +109,7 @@ function offline(facts = [], shortcuts = []) {
     remove: (id) => list.splice(list.findIndex((m) => m.id === id), 1),
   };
   const now = new Date(2026, 11, 23, 15, 5);
-  return { list, ask: (t, online) => answerOffline(t, { memories, shortcuts, now, online }) };
+  return { list, ask: (t, online, context) => answerOffline(t, { memories, shortcuts, now, online, context }) };
 }
 
 test('sin internet: cálculos', () => {
@@ -122,9 +122,9 @@ test('sin internet: cálculos', () => {
 
 test('sin internet: hora, fecha y ayuda', () => {
   const { ask: q } = offline();
-  assert.match(q('¿Qué hora es?').text, /^Son las 3:05 de la tarde\.$/);
+  assert.match(q('¿Qué hora es?').text, /^Son las tres y cinco\.$/);
   assert.match(q('¿qué día es hoy?').text, /miércoles, 23 de diciembre\.$/);
-  assert.match(q('quién ganó la liga').text, /^Sin internet/);
+  assert.match(q('quién ganó la liga').text, /no hay internet/);
 });
 
 test('sin internet: memoria, llamadas y mensajes', () => {
@@ -141,8 +141,8 @@ test('sin internet: memoria, llamadas y mensajes', () => {
 });
 
 test('sin internet: atajos', () => {
-  const { ask: q } = offline([], [{ name: 'Carlos Recordatorio' }, { name: 'Luces' }]);
-  assert.match(q('recuérdame comprar pan').actions[0].url, /name=Carlos%20Recordatorio.*text=comprar%20pan$/);
+  const { ask: q } = offline([], [{ name: 'Riqui Recordatorio' }, { name: 'Luces' }]);
+  assert.match(q('recuérdame comprar pan').actions[0].url, /name=Riqui%20Recordatorio.*text=comprar%20pan$/);
   assert.match(q('enciende luces').actions[0].url, /name=Luces/);
 });
 
@@ -166,9 +166,35 @@ test('con internet y sin Claude: tiempo, Wikipedia, rutas y búsqueda', () => {
   assert.match(q('pon música de Queen', true).actions[0].url, /term=Queen$/);
   assert.match(q('recomiéndame una peli', true).actions[0].url, /google\.com\/search\?q=recomi/);
   assert.match(q('manda un whatsapp a Eva que ya voy', true).actions[0].url, /^https:\/\/wa\.me\/34600112233\?text=ya%20voy$/);
-  assert.equal(q('qué tiempo hace').text, 'Para eso necesito internet.');
+  assert.equal(q('qué tiempo hace').text, 'Para eso necesito internet, y ahora no hay.');
 });
 
 test('Wikipedia: resume sin paréntesis', () => {
   assert.equal(summarize('Ada Lovelace (Londres (Reino Unido), 1815) fue una matemática. Trabajó con Babbage.'), 'Ada Lovelace fue una matemática. Trabajó con Babbage.');
+});
+
+test('conversación: charla, seguimiento y despedida', () => {
+  const { ask: q } = offline(['mi talla es la 42']);
+  const pack = new Set(voicePackPhrases());
+  for (const t of ['hola', 'hola, ¿qué tal?', 'buenos días', 'bien, ¿y tú?', 'estoy triste', 'me aburro', 'cuéntame un chiste', 'gracias', 'eres genial', 'adiós']) {
+    assert.ok(pack.has(q(t).text), `${t}: ${q(t).text}`);
+  }
+  assert.equal(q('adiós').end, true);
+  assert.equal(q('no, gracias').end, true);
+  assert.ok(!q('hola').end);
+  assert.ok(SAY.jokes.includes(q('sí', false, q('me aburro').context).text));
+  assert.notEqual(q('hola').text, q('hola').text);
+  assert.equal(q('más 5', false, q('15 por 8').context).text, 'Son 125.');
+  assert.equal(q('entre 2', false, q('10 más 4').context).text, 'Son 7.');
+  const w = q('qué tiempo hace en Madrid', true).context;
+  assert.deepEqual(q('¿y mañana?', true, w).lookup, { kind: 'weather', city: 'Madrid', tomorrow: true });
+  assert.deepEqual(q('¿Y en Sevilla?', true, w).lookup, { kind: 'weather', city: 'Sevilla', tomorrow: false });
+  assert.equal(q('cuál es mi talla').text, 'Tu talla es la 42.');
+});
+
+test('nombre: variantes y uso dentro de la conversación', () => {
+  for (const n of ['Riqui', 'Ricky', 'riki', 'Ricki', 'Rikki', 'Rickie']) assert.equal(afterWakeWord(`oye ${n}, hola`), 'hola', n);
+  for (const n of ['rico', 'Enrique', 'Ricardo', 'riquísimo']) assert.equal(afterWakeWord(`oye ${n} hola`), null, n);
+  assert.equal(withoutName('Ricky, qué hora es'), 'qué hora es');
+  assert.equal(withoutName('llama a Ricky'), 'llama a Ricky');
 });

@@ -1,5 +1,5 @@
 // Construye los enlaces que abren otras apps del iPhone.
-// Una web no puede abrir apps por su cuenta: Carlos muestra un botón y el usuario lo toca.
+// Una web no puede abrir apps por su cuenta: Riqui muestra un botón y el usuario lo toca.
 const enc = encodeURIComponent;
 
 const need = (value, name) => {

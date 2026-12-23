@@ -21,16 +21,23 @@ export async function loadPack() {
   }
 }
 
+const decode = (text) => Uint8Array.from(atob(bundled[text]), (c) => c.charCodeAt(0));
 const isBundled = ({ voiceId, lang }, text) => voiceId === GEORGE && lang.startsWith('es') && Object.hasOwn(bundled, text);
 export const hasClip = (voice, text) => isBundled(voice, text) || saved.has(key(voice, text));
 
 export async function getClip(voice, text) {
   if (isBundled(voice, text)) {
-    return new Blob([Uint8Array.from(atob(bundled[text]), (c) => c.charCodeAt(0))], { type: 'audio/mpeg' });
+    return new Blob([decode(text)], { type: 'audio/mpeg' });
   }
   if (!hasClip(voice, text)) return null;
   const res = await (await caches.open(CACHE)).match(key(voice, text));
   return res ? res.blob() : null;
+}
+
+// Une varios trozos incluidos en un solo audio, para que la frase suene seguida.
+export function joinClips(voice, texts) {
+  if (!texts.every((t) => isBundled(voice, t))) return null;
+  return new Blob(texts.map(decode), { type: 'audio/mpeg' });
 }
 
 export const missing = (voice) => voicePackPhrases().filter((text) => !hasClip(voice, text));

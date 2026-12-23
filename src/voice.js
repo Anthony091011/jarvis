@@ -1,22 +1,26 @@
 // Oído (reconocimiento de Safari) y palabra de activación.
 const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-const SILENCE_MS = 1500; // pausa que da por terminada la frase
-const FIRST_WORD_MS = 6000; // margen para empezar a hablar tras «Carlos»
+const SILENCE_MS = 1200; // pausa que da por terminada la frase
+const FIRST_WORD_MS = 6000; // margen para empezar a hablar tras «Riqui»
+const NAME_ONLY_MS = 1300; // tras oír solo el nombre, se le contesta «Dime»
 const START_MS = 4000;
 
 export const canListen = Boolean(Recognition);
 
-// «Carlos» y las variantes con las que puede escribirlo el reconocedor.
-const WAKE = /(?<!\p{L})[ck]arlos?(?!\p{L})[\s,.:;!¡?¿]*/iu;
+// «Riqui» y las variantes con las que puede escribirlo el reconocedor.
+const WAKE = /(?<!\p{L})r[ií](?:qu|ck|kk|k|c)(?:ie|ey|[iíye])(?!\p{L})[\s,.:;!¡?¿]*/iu;
 
-// Devuelve lo dicho después de «Carlos», o null si no se ha nombrado.
+// Devuelve lo dicho después de «Riqui», o null si no se ha nombrado.
 export function afterWakeWord(text) {
   const match = WAKE.exec(text);
   return match ? text.slice(match.index + match[0].length) : null;
 }
 
+// Dentro de la conversación el nombre sobra: «Riqui, ¿qué hora es?» → «¿qué hora es?»
+export const withoutName = (text) => (WAKE.exec(text)?.index === 0 ? afterWakeWord(text) || text : text);
+
 /**
- * Escucha una orden. Con `wake`, ignora todo hasta oír «Carlos» y toma lo que sigue.
+ * Escucha una orden. Con `wake`, ignora todo hasta oír «Riqui» y toma lo que sigue.
  * `done` da la orden ('' si no hubo); `woken()` indica si llegó a activarse.
  */
 export function listen({ lang, wake = false, onWake = () => {}, onPartial }) {
@@ -59,7 +63,7 @@ export function listen({ lang, wake = false, onWake = () => {}, onPartial }) {
       if (!awake) wakeUp();
       command = (named ?? all.slice(skip)).trim();
       onPartial(command);
-      stopIn(command ? SILENCE_MS : FIRST_WORD_MS);
+      stopIn(command ? SILENCE_MS : manual ? FIRST_WORD_MS : NAME_ONLY_MS);
     };
     rec.onerror = (e) => {
       clear();
@@ -81,6 +85,7 @@ export function listen({ lang, wake = false, onWake = () => {}, onPartial }) {
   return {
     done,
     woken: () => awake,
+    named: () => awake && !manual,
     stop: () => rec.stop(),
     cancel() {
       command = '';

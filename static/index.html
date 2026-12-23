@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.elevenlabs.io https://es.wikipedia.org; media-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Carlos</title>
+<title>Riqui</title>
 <meta name="theme-color" content="#050b14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Carlos">
+<meta name="apple-mobile-web-app-title" content="Riqui">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -18,7 +18,7 @@
 <body data-state="idle">
 <header>
   <button id="new" type="button">Nueva</button>
-  <h1>CARLOS</h1>
+  <h1>RIQUI</h1>
   <button id="open-settings" type="button">Ajustes</button>
 </header>
 
@@ -61,18 +61,18 @@
     <button id="try-voice" type="button">Probar voz</button>
     <button id="get-pack" type="button">Descargar voz para usar sin internet</button>
     <p id="pack-note" class="hint" role="status"></p>
-    <label class="check"><input id="wakeWord" type="checkbox"> Activarse al decir «Carlos»</label>
-    <p class="hint">Con Carlos abierto en pantalla y tras un primer toque. La pantalla no se apaga mientras espera.</p>
+    <label class="check"><input id="wakeWord" type="checkbox"> Activarse al decir «Riqui»</label>
+    <p class="hint">Con Riqui abierto en pantalla y tras un primer toque. La pantalla no se apaga mientras espera.</p>
     <label class="check"><input id="speak" type="checkbox"> Responder en voz alta</label>
-    <label class="check"><input id="handsFree" type="checkbox"> Volver a escuchar tras responder</label>
+    <label class="check"><input id="followUp" type="checkbox"> Seguir conversando sin repetir el nombre</label>
     <label>Atajos de iPhone que puede usar
-      <textarea id="shortcuts" rows="3" placeholder="Carlos Recordatorio: crea un recordatorio con el texto"></textarea>
+      <textarea id="shortcuts" rows="3" placeholder="Riqui Recordatorio: crea un recordatorio con el texto"></textarea>
     </label>
     <p class="hint">Uno por línea, con el nombre exacto: «Nombre: qué hace».</p>
     <label>Clave de API de Claude (opcional)
       <input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
     </label>
-    <p class="hint">Para conversar de cualquier tema. Sin ella, Carlos responde a órdenes sencillas. Se crea en platform.claude.com y se paga por uso.</p>
+    <p class="hint">Para conversar de cualquier tema. Sin ella, Riqui responde a órdenes sencillas. Se crea en platform.claude.com y se paga por uso.</p>
     <label>Modelo
       <select id="model"></select>
     </label>

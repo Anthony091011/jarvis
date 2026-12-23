@@ -1,6 +1,6 @@
 // Lee la respuesta en voz alta mientras llega, frase a frase.
 import { synthesize } from './elevenlabs.js';
-import { getClip, hasClip } from './voicepack.js';
+import { getClip, hasClip, joinClips } from './voicepack.js';
 
 // 0,1 s de silencio en WAV (8 kHz, 8 bits), para desbloquear el sonido.
 function silence() {
@@ -72,20 +72,21 @@ export class Speaker {
     this.buffer = '';
   }
 
-  // Usa los trozos grabados si están todos (o los de la versión breve); si no, la frase entera de una vez.
-  sayReply({ text, speech = [text], brief = speech }) {
+  // Usa los trozos grabados si están todos; si no, la frase entera de una vez.
+  sayReply({ text, speech = [text] }) {
     const voice = { ...this.cloud, lang: this.lang };
-    const pieces = this.cloud && [speech, brief].find((list) => list.every((s) => hasClip(voice, s)));
-    if (pieces) pieces.forEach((s) => this.say(s));
+    const joined = this.cloud && joinClips(voice, speech);
+    if (joined) this.say(text, joined);
+    else if (this.cloud && speech.every((s) => hasClip(voice, s))) speech.forEach((s) => this.say(s));
     else this.say(text);
   }
 
-  say(raw) {
+  say(raw, ready = null) {
     const text = cleanForSpeech(raw);
     if (!text) return;
     const { signal } = this.stop;
     this.pending++;
-    this.fetched = this.fetched.then(() => this.download(text, signal));
+    this.fetched = this.fetched.then(() => ready ?? this.download(text, signal));
     const clip = this.fetched;
     this.played = this.played.then(async () => {
       const blob = await clip;

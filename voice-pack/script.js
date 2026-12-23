@@ -1,14 +1,14 @@
 // Prepara los textos que se leen para grabar la voz: `node voice-pack/script.js`.
-// Las piezas intermedias acaban en coma, para que no suenen a final de frase.
+// Cada pieza va con la puntuación que le da la entonación con la que se usa.
 import { voicePackPhrases } from '../src/offline.js';
 
 const MAX = 1900; // caracteres por grabación
-const FINAL = /^(?:de la .*|en punto|por ciento.*|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)$/;
+const CONTINUES = /^(?:Es la|Son|Hoy|Mañana|Ahora|Ha salido un$|con un$|y$|.* de$)/;
 
 const parts = [[]];
 let size = 0;
 for (const text of voicePackPhrases()) {
-  const spoken = /[.!?]$/.test(text) ? text : text + (FINAL.test(text) ? '.' : ',');
+  const spoken = /[.!?]$/.test(text) ? text : text + (CONTINUES.test(text) ? ',' : '.');
   if (size + spoken.length > MAX) {
     parts.push([]);
     size = 0;

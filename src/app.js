@@ -1,7 +1,7 @@
 import { ask, DEFAULT_MODEL, explainError, isOffline, makeClient, MODELS, newConversation } from './brain.js';
-import { SAY, answerOffline } from './offline.js';
+import { answerOffline, SAY, saying } from './offline.js';
 import { buildAction, parseShortcuts } from './actions.js';
-import { canListen, listen } from './voice.js';
+import { canListen, listen, withoutName } from './voice.js';
 import { Speaker } from './speaker.js';
 import { GEORGE, listVoices } from './elevenlabs.js';
 import { getWeather } from './weather.js';
@@ -10,7 +10,7 @@ import { downloadPack, loadPack, missing } from './voicepack.js';
 import { clearSession, loadSession, loadSettings, memories, saveSession, saveSettings } from './store.js';
 
 const $ = (id) => document.getElementById(id);
-const STATUS = { idle: 'Toca para hablar', waiting: 'Di «Carlos» o toca', listening: 'Te escucho…', thinking: 'Pensando…', speaking: 'Toca para interrumpir' };
+const STATUS = { idle: 'Toca para hablar', waiting: 'Di «Riqui» o toca', listening: 'Te escucho…', thinking: 'Pensando…', speaking: 'Toca para interrumpir' };
 
 const IPHONE = 'iphone';
 let settings = loadSettings();
@@ -21,6 +21,7 @@ let turn = null; // AbortController de la petición en curso
 let mic = null;
 let armed = false; // iOS exige un toque antes de poder usar el micrófono
 let screenLock = null;
+let context = {}; // de qué se hablaba, para las respuestas sin Claude
 
 // Las opciones de voz que no necesitan clave.
 const ownVoices = () => [new Option('George (incluida)', GEORGE), new Option('Voz del iPhone', IPHONE)];
@@ -86,7 +87,7 @@ function resetConversation() {
 
 // ---------- Turnos ----------
 
-// Reposo: si está activada la palabra «Carlos», se queda esperándola.
+// Reposo: si está activada la palabra «Riqui», se queda esperándola.
 function rest() {
   setState('idle');
   if (settings.wakeWord && armed && canListen && !document.hidden && !$('settings').open) waitForName();
@@ -126,6 +127,7 @@ async function waitForName({ quiet = false } = {}) {
           mic = null;
           return send(heard);
         }
+        if (mine.named()) return acknowledge();
       }
       failures = Date.now() - startedAt < 1000 ? failures + 1 : 0;
       if (failures >= 5) throw new Error('Safari ha cortado la escucha. Toca el círculo para reanudarla.');
@@ -142,6 +144,20 @@ async function waitForName({ quiet = false } = {}) {
     await pause(300);
     if (mic !== mine) return;
   }
+}
+
+// Solo ha dicho el nombre: contesta y escucha.
+async function acknowledge() {
+  mic = null;
+  if (settings.speak && settings.lang.startsWith('es')) {
+    const mine = (turn = new AbortController());
+    setState('speaking');
+    speaker.sayReply(saying('wake'));
+    await speaker.whenDone();
+    if (turn !== mine) return;
+    turn = null;
+  }
+  startListening();
 }
 
 function stopAll() {
@@ -170,6 +186,7 @@ async function send(text) {
   const bubble = addBubble('jarvis');
   const actions = [];
   let answer = '';
+  let farewell = false;
   let acted = false; // ya hizo algo: no se puede repetir en modo local
   setState('thinking');
 
@@ -214,7 +231,9 @@ async function send(text) {
 
   // Sin Claude: por falta de clave, de red o de respuesta.
   const askLocally = async (online) => {
-    let reply = answerOffline(text, { memories, shortcuts, online });
+    let reply = answerOffline(text, { memories, shortcuts, online, context });
+    context = reply.context ?? {};
+    farewell = Boolean(reply.end);
     if (reply.lookup?.kind === 'weather') {
       reply = await weatherReply(reply.lookup.city, reply.lookup.tomorrow);
     } else if (reply.lookup) {
@@ -256,7 +275,7 @@ async function send(text) {
     }
     if (turn !== mine) return;
     turn = null;
-    if (settings.handsFree && canListen) startListening();
+    if (settings.followUp && canListen && !farewell && !actions.length) startListening();
     else rest();
   } catch (err) {
     if (mine.signal.aborted) {
@@ -288,7 +307,7 @@ async function startListening() {
     if (mic !== mine) return;
     mic = null;
     $('text').value = '';
-    if (heard) await send(heard);
+    if (heard) await send(withoutName(heard));
     else rest();
   } catch (err) {
     if (mine && mic !== mine) return;
@@ -410,7 +429,7 @@ $('get-pack').addEventListener('click', async () => {
   let problem = '';
   try {
     await downloadPack(chosenVoice(), (done, total) => {
-      $('pack-note').textContent = `Descargando ${done + 1} de ${total}. No cierres Carlos.`;
+      $('pack-note').textContent = `Descargando ${done + 1} de ${total}. No cierres Riqui.`;
     });
   } catch (err) {
     problem = `${err.message} Lo descargado se conserva; pulsa para seguir. `;
@@ -427,7 +446,7 @@ $('try-voice').addEventListener('click', () => {
   speaker.onError = (err) => ($('voice-note').textContent = err.message);
   speaker.unlock();
   const english = $('lang').value.startsWith('en');
-  speaker.sayReply({ text: english ? 'Good evening. All systems are at your disposal.' : SAY.fine });
+  speaker.sayReply({ text: english ? 'Hi there! How can I help?' : SAY.hello[0] });
 });
 
 function openSettings() {
@@ -435,7 +454,7 @@ function openSettings() {
   for (const key of ['apiKey', 'name', 'lang', 'shortcuts', 'elevenKey']) $(key).value = settings[key];
   $('model').value = settings.model || DEFAULT_MODEL;
   $('speak').checked = settings.speak;
-  $('handsFree').checked = settings.handsFree;
+  $('followUp').checked = settings.followUp;
   $('wakeWord').checked = settings.wakeWord;
   loadVoices(settings.voiceId).then(showPack);
   showPack();
@@ -462,7 +481,7 @@ $('settings-form').addEventListener('submit', () => {
     lang: $('lang').value,
     shortcuts: $('shortcuts').value,
     speak: $('speak').checked,
-    handsFree: $('handsFree').checked,
+    followUp: $('followUp').checked,
     wakeWord: $('wakeWord').checked,
     elevenKey: $('elevenKey').value.trim(),
     voiceId: $('voiceId').value,

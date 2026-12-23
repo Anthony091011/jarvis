@@ -9,20 +9,20 @@ export async function weatherReply(city, tomorrow) {
   try {
     w = JSON.parse(await getWeather({ city }));
   } catch (err) {
-    if (/ubicación/.test(err.message)) return { text: 'No tengo su ubicación. Pregúnteme, por ejemplo, qué tiempo hace en Madrid.' };
+    if (/ubicación/.test(err.message)) return { text: 'No sé dónde estás. Dime la ciudad, por ejemplo: qué tiempo hace en Madrid.' };
     return { text: `${err.message}.` };
   }
   const day = w.dias[tomorrow ? 1 : 0];
   const where = city ? ` en ${w.lugar.split(',')[0]}` : '';
   const [min, max, rain, now] = [day.min_c, day.max_c, day.prob_lluvia_pct ?? 0, w.ahora.temperatura_c].map(num);
   const range = `entre ${min} y ${max} grados, con un ${rain} por ciento de probabilidad de lluvia.`;
-  const say = (n) => numberPieces(n);
-  const rangeSpeech = ['entre', ...say(min), 'y', ...say(max), 'grados', 'con un', ...say(rain), 'por ciento de probabilidad de lluvia'];
+  const say = numberPieces;
+  const rangeSpeech = [...say(min), 'y', ...say(max), 'grados', 'con un', ...say(rain), 'por ciento de probabilidad de lluvia'];
   return tomorrow
-    ? { text: `Mañana${where}: ${day.cielo}, ${range}`, speech: ['Mañana', day.cielo, ...rangeSpeech] }
+    ? { text: `Mañana${where}, ${range} ${day.cielo[0].toUpperCase()}${day.cielo.slice(1)}.`, speech: ['Mañana, entre', ...rangeSpeech, day.cielo] }
     : {
-        text: `Ahora${where} hay ${now} grados y está ${w.ahora.cielo}. Hoy, ${range}`,
-        speech: ['Ahora hay', ...say(now), 'grados y está', w.ahora.cielo, 'Hoy', ...rangeSpeech],
+        text: `Ahora mismo${where} hay ${now} grados, ${w.ahora.cielo}. Hoy, ${range}`,
+        speech: ['Ahora mismo hay', ...say(now), 'grados', w.ahora.cielo, 'Hoy, entre', ...rangeSpeech],
       };
 }
 
