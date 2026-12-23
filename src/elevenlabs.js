@@ -22,10 +22,13 @@ export async function listVoices(apiKey) {
   return voices.map(({ voice_id: id, name, labels = {} }) => ({ id, name, labels }));
 }
 
-// Lo más parecido al mayordomo: voz masculina británica.
+// George: británico, cálido y maduro, incluido de serie en las cuentas de ElevenLabs.
+const GEORGE = 'JBFqnCBsd6RMkjVDRZzb';
+
+// Lo más parecido al mayordomo: George o, si no está, otra voz masculina británica.
 export function pickButler(voices) {
   const male = voices.filter((v) => v.labels.gender === 'male');
-  return male.find((v) => /british/i.test(v.labels.accent)) ?? male[0] ?? voices[0];
+  return voices.find((v) => v.id === GEORGE) ?? male.find((v) => /british/i.test(v.labels.accent)) ?? male[0] ?? voices[0];
 }
 
 export async function synthesize({ apiKey, voiceId, text, lang, signal }) {

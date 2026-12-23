@@ -88,6 +88,7 @@ test('activación: reconoce el nombre y toma lo que sigue', () => {
 test('voz: propone una masculina británica', () => {
   const v = (id, gender, accent) => ({ id, labels: { gender, accent } });
   assert.equal(pickButler([v('a', 'female', 'british'), v('b', 'male', 'american'), v('c', 'male', 'british')]).id, 'c');
+  assert.equal(pickButler([v('c', 'male', 'british'), v('JBFqnCBsd6RMkjVDRZzb', 'male', 'british')]).id, 'JBFqnCBsd6RMkjVDRZzb');
   assert.equal(pickButler([]), undefined);
 });
 
