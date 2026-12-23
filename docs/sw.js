@@ -1,6 +1,6 @@
 // Guarda la app al instalarse para que abra sin internet. Con red, usa siempre la última versión.
 const CACHE = 'jarvis-v3';
-const VOICE = "voz-790de53a72.json";
+const VOICE = "voz-3df6aa8b8d.json";
 const FILES = [VOICE, './', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 const SLOW_MS = 4000;
 

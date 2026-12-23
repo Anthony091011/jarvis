@@ -2,6 +2,7 @@
 
 python3 voice-pack/cut.py guion.json 1=audio1.mp3,palabras1.json 2=audio2.mp3,palabras2.json …
 guion.json sale de `node voice-pack/script.js`; las palabras son [{text, start, end}, …].
+Sin palabras (`2=audio2.mp3`) corta por los silencios, lo más fiable si cada pieza va seguida de una pausa.
 Los trozos de partes que no se pasan se conservan del voice.json anterior.
 """
 import base64, json, pathlib, re, subprocess, sys
@@ -35,6 +36,13 @@ def tidy(x, env):
     return x
 
 
+def voiced(env, gap=0.17):
+    """Tramos con voz, separados por silencios."""
+    on = np.flatnonzero(env > 0.012)
+    breaks = np.flatnonzero(np.diff(on) > gap * SR)
+    return list(zip(on[np.r_[0, breaks + 1]] / SR, on[np.r_[breaks, len(on) - 1]] / SR))
+
+
 def encode(x):
     # Sin cabeceras, para poder unir varios trozos en un solo audio.
     pcm = (np.clip(x, -1, 1) * 32767).astype('<i2').tobytes()
@@ -47,17 +55,24 @@ clips = json.loads(OUT.read_text()) if OUT.exists() else {}
 raw = {}
 for arg in sys.argv[2:]:
     n, files = arg.split('=')
-    audio, words_file = files.split(',')
+    audio, _, words_file = files.partition(',')
     x = np.frombuffer(ffmpeg(['-i', audio, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-']), '<f4')
-    env, words, phrases = level(x), [w for w in json.load(open(words_file)) if w.get('type', 'word') == 'word'], parts[int(n) - 1]['phrases']
+    env, phrases = level(x), parts[int(n) - 1]['phrases']
     spans, i = [], 0
+    if words_file:
+        units = [w for w in json.load(open(words_file)) if w.get('type', 'word') == 'word']
+    else:
+        units = [{'start': a, 'end': b} for a, b in voiced(env)]
     for p in phrases:
-        k = len(p['spoken'].split())
-        got = ' '.join(w['text'] for w in words[i:i + k])
-        assert plain(got) == plain(p['spoken']), (got, p['spoken'])
-        spans.append((words[i]['start'], words[i + k - 1]['end']))
+        if words_file:
+            k = len(p['spoken'].split())
+            got = ' '.join(w['text'] for w in units[i:i + k])
+            assert plain(got) == plain(p['spoken']), (got, p['spoken'])
+        else:
+            k = len(re.findall(r'[,.!?:]+(?=\s|$)', p['spoken']))  # una pausa por signo
+        spans.append((units[i]['start'], units[i + k - 1]['end']))
         i += k
-    assert i == len(words)
+    assert i == len(units), f'parte {n}: {i} tramos esperados, {len(units)} encontrados'
     cuts = [0]
     for (_, end), (start, _) in zip(spans, spans[1:]):
         # El punto más silencioso alrededor de la separación.
