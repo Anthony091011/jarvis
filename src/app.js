@@ -1,17 +1,18 @@
 import { ask, DEFAULT_MODEL, explainError, isOffline, makeClient, MODELS, newConversation } from './brain.js';
-import { answerOffline } from './offline.js';
+import { SAY, answerOffline } from './offline.js';
 import { buildAction, parseShortcuts } from './actions.js';
 import { canListen, listen } from './voice.js';
 import { Speaker } from './speaker.js';
-import { listVoices, pickButler } from './elevenlabs.js';
+import { GEORGE, listVoices } from './elevenlabs.js';
 import { getWeather } from './weather.js';
 import { weatherReply, wikipedia } from './lookup.js';
 import { downloadPack, loadPack, missing } from './voicepack.js';
 import { clearSession, loadSession, loadSettings, memories, saveSession, saveSettings } from './store.js';
 
 const $ = (id) => document.getElementById(id);
-const STATUS = { idle: 'Toca para hablar', waiting: 'Di «Jarvis» o toca', listening: 'Te escucho…', thinking: 'Pensando…', speaking: 'Toca para interrumpir' };
+const STATUS = { idle: 'Toca para hablar', waiting: 'Di «Carlos» o toca', listening: 'Te escucho…', thinking: 'Pensando…', speaking: 'Toca para interrumpir' };
 
+const IPHONE = 'iphone';
 let settings = loadSettings();
 let session = loadSession() ?? { conversation: null, log: [] };
 let speaker = makeSpeaker();
@@ -21,8 +22,12 @@ let mic = null;
 let armed = false; // iOS exige un toque antes de poder usar el micrófono
 let screenLock = null;
 
+// Las opciones de voz que no necesitan clave.
+const ownVoices = () => [new Option('George (incluida)', GEORGE), new Option('Voz del iPhone', IPHONE)];
+
 function makeSpeaker(from = settings) {
-  const cloud = from.elevenKey && from.voiceId ? { apiKey: from.elevenKey, voiceId: from.voiceId } : null;
+  const voiceId = from.voiceId || GEORGE;
+  const cloud = voiceId === IPHONE ? null : { apiKey: from.elevenKey, voiceId };
   return new Speaker({
     lang: from.lang,
     cloud,
@@ -81,7 +86,7 @@ function resetConversation() {
 
 // ---------- Turnos ----------
 
-// Reposo: si está activada la palabra «Jarvis», se queda esperándola.
+// Reposo: si está activada la palabra «Carlos», se queda esperándola.
 function rest() {
   setState('idle');
   if (settings.wakeWord && armed && canListen && !document.hidden && !$('settings').open) waitForName();
@@ -211,7 +216,7 @@ async function send(text) {
   const askLocally = async (online) => {
     let reply = answerOffline(text, { memories, shortcuts, online });
     if (reply.lookup?.kind === 'weather') {
-      reply = { text: await weatherReply(reply.lookup.city, reply.lookup.tomorrow) };
+      reply = await weatherReply(reply.lookup.city, reply.lookup.tomorrow);
     } else if (reply.lookup) {
       reply = (await wikipedia(reply.lookup.topic).catch(() => null)) ?? reply.fallback;
     }
@@ -353,23 +358,28 @@ function renderMemories() {
   $('no-memories').hidden = items.length > 0;
 }
 
-// Rellena la lista de voces; si no hay ninguna elegida, propone la más «Jarvis».
-async function loadVoices(selected = $('voiceId').value) {
+// Rellena la lista de voces: las que no necesitan clave y, con ella, las de la cuenta.
+async function loadVoices(selected = $('voiceId').value || GEORGE) {
   const key = $('elevenKey').value.trim();
   const note = (t) => ($('voice-note').textContent = t);
-  $('voiceId').replaceChildren(new Option('Voz del iPhone', ''));
+  $('voiceId').replaceChildren(...ownVoices());
   $('voice-note').className = 'hint';
-  if (!key) return note('Sin clave se usa la voz del iPhone, más robótica.');
-  if (selected) $('voiceId').add(new Option('Voz elegida', selected, true, true)); // por si falla la carga
+  const isOwn = () => [...$('voiceId').options].some((o) => o.value === selected);
+  if (!key) {
+    $('voiceId').value = isOwn() ? selected : GEORGE;
+    return note('George dice las frases grabadas; lo demás, la voz del iPhone.');
+  }
+  if (!isOwn()) $('voiceId').add(new Option('Voz elegida', selected)); // por si falla la carga
+  $('voiceId').value = selected;
   note('Cargando voces…');
   try {
     const voices = await listVoices(key);
     if (key !== $('elevenKey').value.trim()) return;
     $('voiceId').replaceChildren(
-      new Option('Voz del iPhone', ''),
-      ...voices.map((v) => new Option([v.name, v.labels.accent].filter(Boolean).join(' · '), v.id)),
+      ...ownVoices(),
+      ...voices.filter((v) => v.id !== GEORGE).map((v) => new Option([v.name, v.labels.accent].filter(Boolean).join(' · '), v.id)),
     );
-    $('voiceId').value = voices.some((v) => v.id === selected) ? selected : (pickButler(voices)?.id ?? '');
+    $('voiceId').value = isOwn() ? selected : GEORGE;
     note(`${voices.length} voces disponibles.`);
   } catch (err) {
     note(err.message);
@@ -384,13 +394,12 @@ let downloading = false;
 function showPack() {
   if (downloading) return;
   const voice = chosenVoice();
-  const todo = voice.voiceId ? missing(voice) : [];
-  $('get-pack').disabled = !voice.apiKey || !todo.length;
-  $('pack-note').textContent = !voice.voiceId
-    ? 'Elige antes una voz de ElevenLabs.'
-    : todo.length
-      ? `Guarda en el teléfono las frases habituales, la hora y la fecha. Gasta una sola vez hasta ${todo.join('').length} créditos.`
-      : 'Descargada: esta voz también funciona sin internet.';
+  const todo = voice.voiceId && voice.voiceId !== IPHONE ? missing(voice) : [];
+  $('get-pack').hidden = !voice.apiKey || !todo.length;
+  $('get-pack').disabled = false;
+  $('pack-note').textContent = $('get-pack').hidden
+    ? ''
+    : `Guarda en el teléfono las frases habituales, la hora y la fecha. Gasta una sola vez hasta ${todo.join('').length} créditos.`;
 }
 
 $('voiceId').addEventListener('change', showPack);
@@ -401,7 +410,7 @@ $('get-pack').addEventListener('click', async () => {
   let problem = '';
   try {
     await downloadPack(chosenVoice(), (done, total) => {
-      $('pack-note').textContent = `Descargando ${done + 1} de ${total}. No cierres Jarvis.`;
+      $('pack-note').textContent = `Descargando ${done + 1} de ${total}. No cierres Carlos.`;
     });
   } catch (err) {
     problem = `${err.message} Lo descargado se conserva; pulsa para seguir. `;
@@ -418,7 +427,7 @@ $('try-voice').addEventListener('click', () => {
   speaker.onError = (err) => ($('voice-note').textContent = err.message);
   speaker.unlock();
   const english = $('lang').value.startsWith('en');
-  speaker.say(english ? 'Good evening. All systems are at your disposal.' : 'Buenas noches. Todos los sistemas están a su disposición.');
+  speaker.sayReply({ text: english ? 'Good evening. All systems are at your disposal.' : SAY.fine });
 });
 
 function openSettings() {
@@ -447,7 +456,6 @@ $('settings').addEventListener('close', () => {
 $('settings-form').addEventListener('submit', () => {
   const before = settings;
   settings = {
-    configured: true,
     apiKey: $('apiKey').value.trim(),
     name: $('name').value.trim(),
     model: $('model').value,
@@ -502,9 +510,7 @@ window.addEventListener('online', () => {
 
 loadPack().then(showPack);
 
-if (!settings.configured && !settings.apiKey && !settings.elevenKey) {
-  openSettings();
-} else if (settings.wakeWord && canListen && !$('text').value) {
+if (settings.wakeWord && canListen && !$('text').value) {
   // Si iOS ya tiene el permiso, empieza a escuchar nada más abrirse.
   armed = true;
   waitForName({ quiet: true });

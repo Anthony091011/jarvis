@@ -1,13 +1,19 @@
-// Guarda en el teléfono las frases fijas con la voz elegida, para que suene igual sin internet.
-import { synthesize } from './elevenlabs.js';
+// Frases grabadas: las de George vienen con la app; las de otra voz se pueden descargar.
+import { GEORGE, synthesize } from './elevenlabs.js';
 import { voicePackPhrases } from './offline.js';
 
 const CACHE = 'voz-v1';
 const key = ({ voiceId, lang }, text) => new URL(`voz/${encodeURIComponent(voiceId)}/${lang}/${encodeURIComponent(text)}`, location.href).href;
 
 let saved = new Set();
+let bundled = {}; // frase → MP3 en base64
 
 export async function loadPack() {
+  try {
+    bundled = await (await fetch(__VOICE__)).json();
+  } catch {
+    bundled = {};
+  }
   try {
     saved = new Set((await (await caches.open(CACHE)).keys()).map((r) => r.url));
   } catch {
@@ -15,9 +21,13 @@ export async function loadPack() {
   }
 }
 
-export const hasClip = (voice, text) => saved.has(key(voice, text));
+const isBundled = ({ voiceId, lang }, text) => voiceId === GEORGE && lang.startsWith('es') && Object.hasOwn(bundled, text);
+export const hasClip = (voice, text) => isBundled(voice, text) || saved.has(key(voice, text));
 
 export async function getClip(voice, text) {
+  if (isBundled(voice, text)) {
+    return new Blob([Uint8Array.from(atob(bundled[text]), (c) => c.charCodeAt(0))], { type: 'audio/mpeg' });
+  }
   if (!hasClip(voice, text)) return null;
   const res = await (await caches.open(CACHE)).match(key(voice, text));
   return res ? res.blob() : null;

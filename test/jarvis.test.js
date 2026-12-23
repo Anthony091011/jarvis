@@ -6,7 +6,8 @@ import { cleanForSpeech, takeSentences } from '../src/speaker.js';
 import { afterWakeWord } from '../src/voice.js';
 import { summarize } from '../src/lookup.js';
 import { answerOffline, calculate, voicePackPhrases } from '../src/offline.js';
-import { pickButler } from '../src/elevenlabs.js';
+import { numberPieces } from '../src/numbers.js';
+import { weatherReply } from '../src/lookup.js';
 
 const convo = (model) => newConversation({ name: 'Ana', memories: [], shortcuts: [] }, model);
 const text = (t) => ({ type: 'text', text: t });
@@ -80,17 +81,24 @@ test('voz: separa frases y limpia el texto', () => {
 });
 
 test('activación: reconoce el nombre y toma lo que sigue', () => {
-  assert.equal(afterWakeWord('oye Jarvis, ¿qué hora es?'), 'qué hora es?');
-  assert.equal(afterWakeWord('Yarvis'), '');
+  assert.equal(afterWakeWord('oye Carlos, ¿qué hora es?'), 'qué hora es?');
+  assert.equal(afterWakeWord('Karlos'), '');
   assert.equal(afterWakeWord('estamos hablando de otra cosa'), null);
-  assert.equal(afterWakeWord('los jarvisianos'), null);
+  assert.equal(afterWakeWord('la Carlota'), null);
 });
 
-test('voz: propone una masculina británica', () => {
-  const v = (id, gender, accent) => ({ id, labels: { gender, accent } });
-  assert.equal(pickButler([v('a', 'female', 'british'), v('b', 'male', 'american'), v('c', 'male', 'british')]).id, 'c');
-  assert.equal(pickButler([v('c', 'male', 'british'), v('JBFqnCBsd6RMkjVDRZzb', 'male', 'british')]).id, 'JBFqnCBsd6RMkjVDRZzb');
-  assert.equal(pickButler([]), undefined);
+test('números: se componen con trozos grabados', () => {
+  const pack = new Set(voicePackPhrases());
+  const say = (t) => numberPieces(t)?.join(' ');
+  assert.equal(say('0'), 'cero');
+  assert.equal(say('100'), 'cien');
+  assert.equal(say('-1234,5'), 'menos mil doscientos treinta y cuatro coma cinco');
+  assert.equal(say('345067'), 'trescientos cuarenta y cinco mil sesenta y siete');
+  assert.equal(say('3,05'), 'tres coma cero cinco');
+  assert.equal(say('21000'), undefined);
+  assert.equal(say('11000'), 'once mil');
+  assert.equal(say('1.234'), undefined);
+  for (let n = 0; n < 20000; n += 7) for (const p of numberPieces(String(n))) assert.ok(pack.has(p), p);
 });
 
 function offline(facts = [], shortcuts = []) {
@@ -114,7 +122,7 @@ test('sin internet: cálculos', () => {
 
 test('sin internet: hora, fecha y ayuda', () => {
   const { ask: q } = offline();
-  assert.match(q('¿Qué hora es?').text, /^Son las 3 y 5 de la tarde\.$/);
+  assert.match(q('¿Qué hora es?').text, /^Son las 3:05 de la tarde\.$/);
   assert.match(q('¿qué día es hoy?').text, /miércoles, 23 de diciembre\.$/);
   assert.match(q('quién ganó la liga').text, /^Sin internet/);
 });
@@ -133,8 +141,8 @@ test('sin internet: memoria, llamadas y mensajes', () => {
 });
 
 test('sin internet: atajos', () => {
-  const { ask: q } = offline([], [{ name: 'Jarvis Recordatorio' }, { name: 'Luces' }]);
-  assert.match(q('recuérdame comprar pan').actions[0].url, /name=Jarvis%20Recordatorio.*text=comprar%20pan$/);
+  const { ask: q } = offline([], [{ name: 'Carlos Recordatorio' }, { name: 'Luces' }]);
+  assert.match(q('recuérdame comprar pan').actions[0].url, /name=Carlos%20Recordatorio.*text=comprar%20pan$/);
   assert.match(q('enciende luces').actions[0].url, /name=Luces/);
 });
 

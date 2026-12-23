@@ -1,22 +1,22 @@
 // Oído (reconocimiento de Safari) y palabra de activación.
 const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
 const SILENCE_MS = 1500; // pausa que da por terminada la frase
-const FIRST_WORD_MS = 6000; // margen para empezar a hablar tras «Jarvis»
+const FIRST_WORD_MS = 6000; // margen para empezar a hablar tras «Carlos»
 const START_MS = 4000;
 
 export const canListen = Boolean(Recognition);
 
-// Variantes con las que el reconocedor en español suele escribir «Jarvis».
-const WAKE = /(?<!\p{L})(?:jarvis|járvis|jarbis|yarvis|yarbis|llarvis|harvis|charvis|jervis|djarvis)(?!\p{L})[\s,.:;!¡?¿]*/iu;
+// «Carlos» y las variantes con las que puede escribirlo el reconocedor.
+const WAKE = /(?<!\p{L})[ck]arlos?(?!\p{L})[\s,.:;!¡?¿]*/iu;
 
-// Devuelve lo dicho después de «Jarvis», o null si no se ha nombrado.
+// Devuelve lo dicho después de «Carlos», o null si no se ha nombrado.
 export function afterWakeWord(text) {
   const match = WAKE.exec(text);
   return match ? text.slice(match.index + match[0].length) : null;
 }
 
 /**
- * Escucha una orden. Con `wake`, ignora todo hasta oír «Jarvis» y toma lo que sigue.
+ * Escucha una orden. Con `wake`, ignora todo hasta oír «Carlos» y toma lo que sigue.
  * `done` da la orden ('' si no hubo); `woken()` indica si llegó a activarse.
  */
 export function listen({ lang, wake = false, onWake = () => {}, onPartial }) {
@@ -27,6 +27,7 @@ export function listen({ lang, wake = false, onWake = () => {}, onPartial }) {
   let all = '';
   let command = '';
   let awake = !wake;
+  let manual = false; // activado con un toque: el nombre puede ser parte de la orden
   let skip = 0; // texto anterior a un toque manual, que no forma parte de la orden
   let timer;
   let startTimer;
@@ -53,7 +54,7 @@ export function listen({ lang, wake = false, onWake = () => {}, onPartial }) {
     rec.onstart = () => clearTimeout(startTimer);
     rec.onresult = (e) => {
       all = Array.from(e.results, (r) => r[0].transcript).join(' ').replace(/\s+/g, ' ').trim();
-      const named = wake && !skip ? afterWakeWord(all) : null;
+      const named = wake && !manual ? afterWakeWord(all) : null;
       if (!awake && named === null) return;
       if (!awake) wakeUp();
       command = (named ?? all.slice(skip)).trim();
@@ -88,6 +89,7 @@ export function listen({ lang, wake = false, onWake = () => {}, onPartial }) {
     },
     // Toque manual mientras se esperaba la palabra: escucha desde ya.
     wakeNow() {
+      manual = true;
       skip = all.length;
       wakeUp();
       stopIn(FIRST_WORD_MS);

@@ -1,21 +1,29 @@
 // Consultas con internet que no necesitan ninguna clave: tiempo y Wikipedia.
+import { numberPieces } from './numbers.js';
 import { getWeather } from './weather.js';
 
-const num = (n) => String(Math.round(n));
+const num = (n) => String(Math.round(n) || 0);
 
 export async function weatherReply(city, tomorrow) {
   let w;
   try {
     w = JSON.parse(await getWeather({ city }));
   } catch (err) {
-    if (/ubicación/.test(err.message)) return 'No tengo su ubicación. Pregúnteme, por ejemplo, qué tiempo hace en Madrid.';
-    return `${err.message}.`;
+    if (/ubicación/.test(err.message)) return { text: 'No tengo su ubicación. Pregúnteme, por ejemplo, qué tiempo hace en Madrid.' };
+    return { text: `${err.message}.` };
   }
   const day = w.dias[tomorrow ? 1 : 0];
   const where = city ? ` en ${w.lugar.split(',')[0]}` : '';
-  const rain = `con un ${num(day.prob_lluvia_pct ?? 0)} por ciento de probabilidad de lluvia`;
-  if (tomorrow) return `Mañana${where}: ${day.cielo}, entre ${num(day.min_c)} y ${num(day.max_c)} grados, ${rain}.`;
-  return `Ahora${where} hay ${num(w.ahora.temperatura_c)} grados y está ${w.ahora.cielo}. Hoy, entre ${num(day.min_c)} y ${num(day.max_c)} grados, ${rain}.`;
+  const [min, max, rain, now] = [day.min_c, day.max_c, day.prob_lluvia_pct ?? 0, w.ahora.temperatura_c].map(num);
+  const range = `entre ${min} y ${max} grados, con un ${rain} por ciento de probabilidad de lluvia.`;
+  const say = (n) => numberPieces(n);
+  const rangeSpeech = ['entre', ...say(min), 'y', ...say(max), 'grados', 'con un', ...say(rain), 'por ciento de probabilidad de lluvia'];
+  return tomorrow
+    ? { text: `Mañana${where}: ${day.cielo}, ${range}`, speech: ['Mañana', day.cielo, ...rangeSpeech] }
+    : {
+        text: `Ahora${where} hay ${now} grados y está ${w.ahora.cielo}. Hoy, ${range}`,
+        speech: ['Ahora hay', ...say(now), 'grados y está', w.ahora.cielo, 'Hoy', ...rangeSpeech],
+      };
 }
 
 // Las primeras frases del artículo, sin paréntesis, que suenan mal en voz alta.

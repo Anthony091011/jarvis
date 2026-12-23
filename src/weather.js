@@ -3,6 +3,7 @@ const WMO = [
   [0, 'despejado'], [3, 'parcialmente nublado'], [48, 'niebla'], [57, 'llovizna'],
   [67, 'lluvia'], [77, 'nieve'], [82, 'chubascos'], [86, 'chubascos de nieve'], [99, 'tormenta'],
 ];
+export const SKIES = WMO.map(([, name]) => name);
 const describe = (code) => WMO.find(([max]) => code <= max)?.[1] ?? 'desconocido';
 
 async function getJson(url) {

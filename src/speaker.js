@@ -27,6 +27,7 @@ export function takeSentences(buffer) {
 
 export class Speaker {
   // cloud: { apiKey, voiceId } para ElevenLabs, o null para la voz del iPhone.
+  // Sin apiKey solo suenan las frases ya grabadas.
   constructor({ lang, cloud = null, onError = () => {} }) {
     this.lang = lang;
     this.cloud = cloud;
@@ -71,10 +72,11 @@ export class Speaker {
     this.buffer = '';
   }
 
-  // Usa los trozos guardados si están todos; si no, la frase entera de una vez.
-  sayReply({ text, speech = [text] }) {
+  // Usa los trozos grabados si están todos (o los de la versión breve); si no, la frase entera de una vez.
+  sayReply({ text, speech = [text], brief = speech }) {
     const voice = { ...this.cloud, lang: this.lang };
-    if (this.cloud && speech.every((s) => hasClip(voice, s))) speech.forEach((s) => this.say(s));
+    const pieces = this.cloud && [speech, brief].find((list) => list.every((s) => hasClip(voice, s)));
+    if (pieces) pieces.forEach((s) => this.say(s));
     else this.say(text);
   }
 
@@ -97,7 +99,7 @@ export class Speaker {
     if (!this.cloud || signal.aborted) return null;
     const clip = await getClip({ ...this.cloud, lang: this.lang }, text).catch(() => null);
     if (clip) return clip;
-    if (!this.cloud || signal.aborted || !navigator.onLine) return null;
+    if (!this.cloud?.apiKey || signal.aborted || !navigator.onLine) return null;
     try {
       return await synthesize({ ...this.cloud, text, lang: this.lang, signal });
     } catch (err) {

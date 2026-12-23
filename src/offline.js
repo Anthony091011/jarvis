@@ -1,12 +1,14 @@
 // Modo sin internet: órdenes sencillas que se resuelven en el propio teléfono.
 import { buildAction } from './actions.js';
+import { NUMBER_PIECES, numberPieces, small } from './numbers.js';
+import { SKIES } from './weather.js';
 
 // Sin acentos ni mayúsculas, con la misma longitud que el original
 // para poder recortar el texto tal como se dijo.
 const plain = (s) => Array.from(s, (c) => c.normalize('NFD')[0].toLowerCase()).join('');
 
-// Frases fijas: se pueden guardar con la voz elegida para usarlas sin internet.
-const SAY = {
+// Frases fijas: van grabadas en la app (ver voice-pack/) y suenan sin internet ni claves.
+export const SAY = {
   help: 'Puedo decirle la hora y la fecha, hacer cálculos, guardar y consultar recuerdos, preparar llamadas y mensajes, y lanzar sus atajos.',
   helpOnline: 'Con internet, además, le digo el tiempo, consulto la Wikipedia, y le busco rutas y música.',
   unknown: 'Sin internet no puedo responder a eso.',
@@ -26,7 +28,7 @@ const SAY = {
   needNet: 'Para eso necesito internet.',
   hello: 'A su servicio, señor.',
   fine: 'Todos los sistemas funcionan con normalidad, señor.',
-  who: 'Soy Jarvis, su asistente personal.',
+  who: 'Soy Carlos, su asistente personal.',
   thanks: 'Un placer, señor.',
   heads: 'Cara.',
   tails: 'Cruz.',
@@ -35,8 +37,8 @@ const SAY = {
 const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const PERIODS = ['de la madrugada', 'de la mañana', 'de la tarde', 'de la noche'];
-const hourText = (h) => (h === 1 ? 'Es la 1' : `Son las ${h}`);
-const minuteText = (m) => (m ? `y ${m}` : 'en punto');
+const hourText = (h) => (h === 1 ? 'Es la una' : `Son las ${small(h)}`);
+const minuteText = (m) => (m ? `y ${small(m)}` : 'en punto');
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 // La hora y la fecha se componen con trozos, para no guardar una frase por cada minuto.
@@ -46,8 +48,12 @@ export const voicePackPhrases = () => [
   ...range(0, 59).map(minuteText),
   ...PERIODS,
   ...DAYS.map((d) => `Hoy es ${d}`),
-  ...range(1, 31).map((d) => `${d} de`),
+  ...range(1, 31).map((d) => `${small(d)} de`),
   ...MONTHS,
+  ...NUMBER_PIECES,
+  ...SKIES,
+  'Son', 'Ha salido un', 'Ahora hay', 'grados y está', 'Hoy', 'Mañana', 'entre', 'y', 'grados', 'con un',
+  'por ciento de probabilidad de lluvia',
 ];
 
 function timeReply(now) {
@@ -57,12 +63,13 @@ function timeReply(now) {
     minuteText(now.getMinutes()),
     PERIODS[h < 6 ? 0 : h < 12 ? 1 : h < 20 ? 2 : 3],
   ];
-  return { text: `${speech.join(' ')}.`, speech };
+  const digits = `${h % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return { text: `${h % 12 === 1 ? 'Es la' : 'Son las'} ${digits} ${speech[2]}.`, speech, brief: speech.slice(0, 2) };
 }
 
 function dateReply(now) {
-  const speech = [`Hoy es ${DAYS[now.getDay()]}`, `${now.getDate()} de`, MONTHS[now.getMonth()]];
-  return { text: `${speech[0]}, ${speech[1]} ${speech[2]}.`, speech };
+  const speech = [`Hoy es ${DAYS[now.getDay()]}`, `${small(now.getDate())} de`, MONTHS[now.getMonth()]];
+  return { text: `${speech[0]}, ${now.getDate()} de ${speech[2]}.`, speech };
 }
 
 const STOP = new Set('a al con cual cuales cuando de del dime donde el ella en es esta fue la las lo los me mi mis no numero para por que quien recuerdas sabes se ser sobre su sus telefono tengo tiene un una y'.split(' '));
@@ -167,7 +174,10 @@ export function answerOffline(input, { memories, shortcuts = [], online = false,
   }
 
   const sum = calculate(original);
-  if (sum !== null && !PHONE.test(original)) return { text: `Son ${sum}.` };
+  if (sum !== null && !PHONE.test(original)) {
+    const pieces = numberPieces(sum);
+    return { text: `Son ${sum}.`, speech: pieces ? ['Son', ...pieces] : undefined };
+  }
 
   if (/\bque hora\b|\bla hora\b|^hora$/.test(p)) {
     return timeReply(now);
@@ -176,7 +186,10 @@ export function answerOffline(input, { memories, shortcuts = [], online = false,
     return dateReply(now);
   }
   if (/\bmoneda\b/.test(p)) return { text: random() < 0.5 ? SAY.heads : SAY.tails };
-  if (/\bdado\b/.test(p)) return { text: `Ha salido un ${1 + Math.floor(random() * 6)}.` };
+  if (/\bdado\b/.test(p)) {
+    const n = 1 + Math.floor(random() * 6);
+    return { text: `Ha salido un ${n}.`, speech: ['Ha salido un', small(n)] };
+  }
   if (/^(?:que|cuales).*(?:recuerdas|recuerdos|pendientes?)$/.test(p)) {
     const list = /pendiente/.test(p) ? all.filter((x) => x.fact.startsWith('Pendiente')) : all;
     return { text: list.length ? `${list.map((x) => x.fact).join('. ')}.` : SAY.empty };
