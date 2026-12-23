@@ -1,6 +1,6 @@
 # Jarvis
 
-Asistente personal por voz para iPhone, con Claude como cerebro. Es una web que se instala en la pantalla de inicio: no hace falta App Store, Mac ni servidor.
+Asistente personal por voz para iPhone. Funciona sin Claude con órdenes sencillas, y con Claude para conversar de cualquier tema. Es una web que se instala en la pantalla de inicio: no hace falta App Store, Mac ni servidor.
 
 ## Qué hace
 
@@ -15,12 +15,18 @@ Asistente personal por voz para iPhone, con Claude como cerebro. Es una web que 
 ## Ponerlo en marcha
 
 1. **Publicar la web.** En GitHub: Settings > Pages > Deploy from a branch, elige la rama y la carpeta `/docs`. La dirección será `https://<usuario>.github.io/jarvis/`.
-2. **Crear la clave.** En [platform.claude.com](https://platform.claude.com), crea una clave de API, añade saldo y fija un límite de gasto mensual. La suscripción a claude.ai no incluye la API.
-3. **Abrir la dirección en Safari** y pegar la clave en Ajustes. No la escribas nunca en este repositorio.
+2. **Crear la clave de voz** en [ElevenLabs](https://elevenlabs.io/app/settings/api-keys), con permiso para texto a voz y para leer voces. Es opcional: sin ella se usa la voz del iPhone.
+3. **Abrir la dirección en Safari** y pegar la clave en Ajustes. Con «Descargar voz para usar sin internet» se guardan las frases habituales (unos 1.650 créditos, una sola vez). No escribas ninguna clave en este repositorio.
 4. **Activar el dictado** en el iPhone: Ajustes > General > Teclado > Activar Dictado.
 5. **Instalarlo** (opcional): Compartir > Añadir a pantalla de inicio. El icono guarda sus datos aparte de Safari, así que pedirá la clave otra vez.
 
 Si el micrófono no funciona desde el icono, usa Jarvis en Safari o dicta con el micrófono del teclado.
+
+## Sin clave de Claude
+
+Con internet, además de lo que hace sin conexión, responde a «¿Qué tiempo hace en Madrid?», «¿Quién fue Cervantes?» (Wikipedia), «Llévame a…», «Pon música de…» y prepara una búsqueda en Google para lo demás. Entiende frases concretas, no una conversación libre.
+
+Para conversar, crea una clave en [platform.claude.com](https://platform.claude.com), añade saldo y un límite de gasto, y pégala en Ajustes. La suscripción a claude.ai no incluye la API.
 
 ## Atajos
 
@@ -54,7 +60,7 @@ La app se abre igual tras haberla usado una vez con conexión. En ese modo entie
 - «Llama a mamá», «Escribe a mamá que llego tarde» (SMS, si hay cobertura)
 - «Recuérdame…» y los nombres de tus atajos
 
-Usa la voz del iPhone. Si Safari no reconoce la voz sin red, dicta con el micrófono del teclado. Lo hablado sin conexión no lo ve Claude después, salvo lo guardado en la memoria.
+Las frases habituales, la hora y la fecha suenan con la voz descargada; lo demás, como un cálculo, con la del iPhone. Si Safari no reconoce la voz sin red, dicta con el micrófono del teclado. Lo hablado sin conexión no lo ve Claude después, salvo lo guardado en la memoria.
 
 ## Voz natural
 
@@ -66,7 +72,7 @@ Una web no puede escuchar en segundo plano ni con el teléfono bloqueado. Tampoc
 
 ## Privacidad
 
-Las claves, la memoria y la conversación se guardan solo en el navegador del teléfono. Lo que dices se envía a la API de Claude; el reconocimiento de voz lo hace Apple, también mientras espera oír «Jarvis». Si usas ElevenLabs, recibe el texto de las respuestas. Para el tiempo se envían a Open-Meteo la ciudad o unas coordenadas aproximadas. Otras webs publicadas en el mismo `<usuario>.github.io` comparten almacenamiento con Jarvis: no publiques ahí código en el que no confíes.
+Las claves, la memoria y la conversación se guardan solo en el navegador del teléfono. Lo que dices se envía a la API de Claude solo si pones su clave, y lo que preguntas sobre un tema, a Wikipedia; el reconocimiento de voz lo hace Apple, también mientras espera oír «Jarvis». Si usas ElevenLabs, recibe el texto de las respuestas. Para el tiempo se envían a Open-Meteo la ciudad o unas coordenadas aproximadas. Otras webs publicadas en el mismo `<usuario>.github.io` comparten almacenamiento con Jarvis: no publiques ahí código en el que no confíes.
 
 ## Desarrollo
 

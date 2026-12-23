@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.elevenlabs.io; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.elevenlabs.io https://es.wikipedia.org; media-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Jarvis</title>
 <meta name="theme-color" content="#050b14">
@@ -38,15 +38,8 @@
 <dialog id="settings" aria-labelledby="settings-title">
   <form id="settings-form" method="dialog">
     <h2 id="settings-title">Ajustes</h2>
-    <label>Clave de API de Claude
-      <input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
-    </label>
-    <p class="hint">Se crea en platform.claude.com. Se guarda solo en este teléfono y el uso se cobra a tu cuenta.</p>
     <label>Cómo debe llamarte
       <input id="name" type="text" autocomplete="off">
-    </label>
-    <label>Modelo
-      <select id="model"></select>
     </label>
     <label>Idioma
       <select id="lang">
@@ -57,7 +50,7 @@
         <option value="en-US">Inglés (EE. UU.)</option>
       </select>
     </label>
-    <label>Clave de ElevenLabs, para una voz natural (opcional)
+    <label>Clave de ElevenLabs, para la voz natural
       <input id="elevenKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
     </label>
     <label>Voz
@@ -65,6 +58,8 @@
     </label>
     <p id="voice-note" class="hint" role="status"></p>
     <button id="try-voice" type="button">Probar voz</button>
+    <button id="get-pack" type="button">Descargar voz para usar sin internet</button>
+    <p id="pack-note" class="hint" role="status"></p>
     <label class="check"><input id="wakeWord" type="checkbox"> Activarse al decir «Jarvis»</label>
     <p class="hint">Con Jarvis abierto en pantalla y tras un primer toque. La pantalla no se apaga mientras espera.</p>
     <label class="check"><input id="speak" type="checkbox"> Responder en voz alta</label>
@@ -73,6 +68,13 @@
       <textarea id="shortcuts" rows="3" placeholder="Jarvis Recordatorio: crea un recordatorio con el texto"></textarea>
     </label>
     <p class="hint">Uno por línea, con el nombre exacto: «Nombre: qué hace».</p>
+    <label>Clave de API de Claude (opcional)
+      <input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <p class="hint">Para conversar de cualquier tema. Sin ella, Jarvis responde a órdenes sencillas. Se crea en platform.claude.com y se paga por uso.</p>
+    <label>Modelo
+      <select id="model"></select>
+    </label>
     <h3>Memoria</h3>
     <p id="no-memories" class="hint">Vacía. Dile «recuerda que…».</p>
     <ul id="memories"></ul>

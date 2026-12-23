@@ -4,7 +4,8 @@ import { buildAction, parseShortcuts } from '../src/actions.js';
 import { ask, newConversation } from '../src/brain.js';
 import { cleanForSpeech, takeSentences } from '../src/speaker.js';
 import { afterWakeWord } from '../src/voice.js';
-import { answerOffline, calculate } from '../src/offline.js';
+import { summarize } from '../src/lookup.js';
+import { answerOffline, calculate, voicePackPhrases } from '../src/offline.js';
 import { pickButler } from '../src/elevenlabs.js';
 
 const convo = (model) => newConversation({ name: 'Ana', memories: [], shortcuts: [] }, model);
@@ -100,7 +101,7 @@ function offline(facts = [], shortcuts = []) {
     remove: (id) => list.splice(list.findIndex((m) => m.id === id), 1),
   };
   const now = new Date(2026, 11, 23, 15, 5);
-  return { list, ask: (t) => answerOffline(t, { memories, shortcuts, now }) };
+  return { list, ask: (t, online) => answerOffline(t, { memories, shortcuts, now, online }) };
 }
 
 test('sin internet: cálculos', () => {
@@ -113,8 +114,8 @@ test('sin internet: cálculos', () => {
 
 test('sin internet: hora, fecha y ayuda', () => {
   const { ask: q } = offline();
-  assert.match(q('¿Qué hora es?').text, /15:05/);
-  assert.match(q('¿qué día es hoy?').text, /miércoles, 23 de diciembre/);
+  assert.match(q('¿Qué hora es?').text, /^Son las 3 y 5 de la tarde\.$/);
+  assert.match(q('¿qué día es hoy?').text, /miércoles, 23 de diciembre\.$/);
   assert.match(q('quién ganó la liga').text, /^Sin internet/);
 });
 
@@ -135,4 +136,31 @@ test('sin internet: atajos', () => {
   const { ask: q } = offline([], [{ name: 'Jarvis Recordatorio' }, { name: 'Luces' }]);
   assert.match(q('recuérdame comprar pan').actions[0].url, /name=Jarvis%20Recordatorio.*text=comprar%20pan$/);
   assert.match(q('enciende luces').actions[0].url, /name=Luces/);
+});
+
+test('voz sin internet: hora, fecha y frases fijas están en la descarga', () => {
+  const pack = new Set(voicePackPhrases());
+  assert.equal(pack.size, voicePackPhrases().length);
+  const { ask: q } = offline(['el móvil de Eva es 600112233']);
+  for (const t of ['qué hora es', 'qué día es hoy', 'hola', 'gracias', 'qué puedes hacer', 'llama a Eva', 'recuerda que x', 'quién es Cervantes']) {
+    const r = q(t);
+    for (const s of r.speech ?? [r.text]) assert.ok(pack.has(s), `${t}: ${s}`);
+  }
+  for (let h = 0; h < 24; h++) for (const s of answerOffline('hora', { memories: { all: () => [] }, now: new Date(2026, 0, 1, h, h) }).speech) assert.ok(pack.has(s), s);
+});
+
+test('con internet y sin Claude: tiempo, Wikipedia, rutas y búsqueda', () => {
+  const { ask: q } = offline(['el móvil de Eva es +34600112233']);
+  assert.deepEqual(q('¿Qué tiempo hace en Buenos Aires mañana?', true).lookup, { kind: 'weather', city: 'Buenos Aires', tomorrow: true });
+  assert.deepEqual(q('va a llover', true).lookup, { kind: 'weather', city: undefined, tomorrow: false });
+  assert.deepEqual(q('¿Quién fue Miguel de Cervantes?', true).lookup, { kind: 'wiki', topic: 'Miguel de Cervantes' });
+  assert.equal(q('llévame a Sevilla', true).actions[0].url, 'https://maps.apple.com/?daddr=Sevilla');
+  assert.match(q('pon música de Queen', true).actions[0].url, /term=Queen$/);
+  assert.match(q('recomiéndame una peli', true).actions[0].url, /google\.com\/search\?q=recomi/);
+  assert.match(q('manda un whatsapp a Eva que ya voy', true).actions[0].url, /^https:\/\/wa\.me\/34600112233\?text=ya%20voy$/);
+  assert.equal(q('qué tiempo hace').text, 'Para eso necesito internet.');
+});
+
+test('Wikipedia: resume sin paréntesis', () => {
+  assert.equal(summarize('Ada Lovelace (Londres (Reino Unido), 1815) fue una matemática. Trabajó con Babbage.'), 'Ada Lovelace fue una matemática. Trabajó con Babbage.');
 });

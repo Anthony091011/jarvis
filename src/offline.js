@@ -5,8 +5,65 @@ import { buildAction } from './actions.js';
 // para poder recortar el texto tal como se dijo.
 const plain = (s) => Array.from(s, (c) => c.normalize('NFD')[0].toLowerCase()).join('');
 
-const HELP =
-  'Sin conexión puedo decirle la hora y la fecha, hacer cálculos, guardar y consultar recuerdos, preparar llamadas y mensajes de texto, y lanzar sus atajos.';
+// Frases fijas: se pueden guardar con la voz elegida para usarlas sin internet.
+const SAY = {
+  help: 'Puedo decirle la hora y la fecha, hacer cálculos, guardar y consultar recuerdos, preparar llamadas y mensajes, y lanzar sus atajos.',
+  helpOnline: 'Con internet, además, le digo el tiempo, consulto la Wikipedia, y le busco rutas y música.',
+  unknown: 'Sin internet no puedo responder a eso.',
+  search: 'Eso no lo sé, pero puedo buscarlo. Toque el botón.',
+  noted: 'Anotado, lo recordaré.',
+  pending: 'Lo he guardado como pendiente, pero no puedo avisarle sin el atajo de recordatorios.',
+  many: 'Hay varios recuerdos así. Sea más concreto o bórrelo en Ajustes.',
+  noMemory: 'No tengo ningún recuerdo de eso.',
+  forgotten: 'Olvidado.',
+  empty: 'No tengo nada guardado.',
+  noPhone: 'No tengo ese teléfono. Pídame que lo recuerde y lo guardaré.',
+  call: 'Llamada preparada. Toque el botón.',
+  message: 'Mensaje preparado. Toque el botón para revisarlo.',
+  shortcut: 'Atajo preparado. Toque el botón.',
+  route: 'Ruta preparada. Toque el botón.',
+  music: 'Música preparada. Toque el botón.',
+  needNet: 'Para eso necesito internet.',
+  hello: 'A su servicio, señor.',
+  fine: 'Todos los sistemas funcionan con normalidad, señor.',
+  who: 'Soy Jarvis, su asistente personal.',
+  thanks: 'Un placer, señor.',
+  heads: 'Cara.',
+  tails: 'Cruz.',
+};
+
+const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const PERIODS = ['de la madrugada', 'de la mañana', 'de la tarde', 'de la noche'];
+const hourText = (h) => (h === 1 ? 'Es la 1' : `Son las ${h}`);
+const minuteText = (m) => (m ? `y ${m}` : 'en punto');
+const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+// La hora y la fecha se componen con trozos, para no guardar una frase por cada minuto.
+export const voicePackPhrases = () => [
+  ...Object.values(SAY),
+  ...range(1, 12).map(hourText),
+  ...range(0, 59).map(minuteText),
+  ...PERIODS,
+  ...DAYS.map((d) => `Hoy es ${d}`),
+  ...range(1, 31).map((d) => `${d} de`),
+  ...MONTHS,
+];
+
+function timeReply(now) {
+  const h = now.getHours();
+  const speech = [
+    hourText(h % 12 || 12),
+    minuteText(now.getMinutes()),
+    PERIODS[h < 6 ? 0 : h < 12 ? 1 : h < 20 ? 2 : 3],
+  ];
+  return { text: `${speech.join(' ')}.`, speech };
+}
+
+function dateReply(now) {
+  const speech = [`Hoy es ${DAYS[now.getDay()]}`, `${now.getDate()} de`, MONTHS[now.getMonth()]];
+  return { text: `${speech[0]}, ${speech[1]} ${speech[2]}.`, speech };
+}
 
 const STOP = new Set('a al con cual cuales cuando de del dime donde el ella en es esta fue la las lo los me mi mis no numero para por que quien recuerdas sabes se ser sobre su sus telefono tengo tiene un una y'.split(' '));
 const words = (s) => plain(s).match(/[\p{L}\d]+/gu)?.filter((w) => !STOP.has(w)) ?? [];
@@ -53,48 +110,54 @@ export function calculate(text) {
 
 function contact(kind, who, body, memories) {
   const target = findPhone(who, memories);
-  if (!target) return { text: `No tengo el teléfono de ${who}. Dígame «recuerda que el teléfono de ${who} es…» y lo guardaré.` };
+  if (!target) return { text: SAY.noPhone };
+  // WhatsApp exige el prefijo del país; sin él se prepara un SMS.
+  if (kind === 'whatsapp' && !target.startsWith('+')) kind = 'sms';
   return {
-    text: kind === 'call' ? 'Llamada preparada. Toque el botón.' : 'Mensaje preparado. Toque el botón para revisarlo.',
+    text: kind === 'call' ? SAY.call : SAY.message,
     actions: [buildAction({ kind, target, text: body })],
   };
 }
 
-/** Responde a `input` sin red. `memories` es el almacén de recuerdos. */
-export function answerOffline(input, { memories, shortcuts = [], now = new Date(), random = Math.random }) {
+/**
+ * Responde a `input` sin Claude. `memories` es el almacén de recuerdos.
+ * Con `online`, puede devolver `lookup`: una consulta pendiente que resuelve quien llama.
+ * `speech` son los trozos de voz equivalentes a `text`.
+ */
+export function answerOffline(input, { memories, shortcuts = [], online = false, now = new Date(), random = Math.random }) {
   const original = input.trim().replace(/^[¿¡\s]+|[?!.\s]+$/g, '');
   const p = plain(original);
   const all = memories.all();
   const tail = (m) => original.slice(p.length - m.at(-1).length).trim();
   const run = (s, text) => ({
-    text: 'Atajo preparado. Toque el botón.',
+    text: SAY.shortcut,
     actions: [buildAction({ kind: 'shortcut', target: s.name, text }, shortcuts)],
   });
   let m;
 
   if ((m = p.match(/^(?:recuerda|apunta|anota|guarda)(?: que)? (.+)$/))) {
     memories.add(tail(m));
-    return { text: 'Anotado, lo recordaré.' };
+    return { text: SAY.noted };
   }
   if ((m = p.match(/^recuerdame (?:que )?(.+)$/))) {
     const reminder = shortcuts.find((s) => plain(s.name).includes('recordatorio'));
     if (reminder) return run(reminder, tail(m));
     memories.add(`Pendiente: ${tail(m)}`);
-    return { text: 'Lo he guardado como pendiente, pero no puedo avisarle sin el atajo de recordatorios.' };
+    return { text: SAY.pending };
   }
   if ((m = p.match(/^(?:olvida|borra)(?: que| lo de)? (.+)$/))) {
     const found = findMemories(m[1], all);
     if (found.length !== 1) {
-      return { text: found.length ? 'Hay varios recuerdos así. Sea más concreto o bórrelo en Ajustes.' : 'No tengo ningún recuerdo de eso.' };
+      return { text: found.length ? SAY.many : SAY.noMemory };
     }
     memories.remove(found[0].id);
-    return { text: `Olvidado: ${found[0].fact}.` };
+    return { text: SAY.forgotten };
   }
   if ((m = p.match(/^(?:llama|llamar|telefonea)(?: a| al)? (.+)$/))) return contact('call', tail(m), '', all);
   if ((m = p.match(/^(?:(?:escribe|manda|envia|pon)(?:le)?)(?: un)?(?: mensaje| sms| whatsapp)?(?: de texto)? a (.+?)(?: que | diciendo(?: que)? |: )(.+)$/))) {
     const start = p.length - m[2].length;
     const nameAt = p.indexOf(` a ${m[1]}`) + 3;
-    return contact('sms', original.slice(nameAt, nameAt + m[1].length), original.slice(start), all);
+    return contact(p.includes('whatsapp') ? 'whatsapp' : 'sms', original.slice(nameAt, nameAt + m[1].length), original.slice(start), all);
   }
 
   const shortcut = shortcuts.find((s) => p.includes(plain(s.name)));
@@ -107,24 +170,47 @@ export function answerOffline(input, { memories, shortcuts = [], now = new Date(
   if (sum !== null && !PHONE.test(original)) return { text: `Son ${sum}.` };
 
   if (/\bque hora\b|\bla hora\b|^hora$/.test(p)) {
-    return { text: `Son las ${now.toLocaleTimeString('es', { hour: 'numeric', minute: '2-digit' })}.` };
+    return timeReply(now);
   }
   if (/\bque (?:dia|fecha)\b|\bla fecha\b|\ba cuanto estamos\b/.test(p)) {
-    return { text: `Hoy es ${now.toLocaleDateString('es', { dateStyle: 'full' })}.` };
+    return dateReply(now);
   }
-  if (/\bmoneda\b/.test(p)) return { text: random() < 0.5 ? 'Cara.' : 'Cruz.' };
+  if (/\bmoneda\b/.test(p)) return { text: random() < 0.5 ? SAY.heads : SAY.tails };
   if (/\bdado\b/.test(p)) return { text: `Ha salido un ${1 + Math.floor(random() * 6)}.` };
   if (/^(?:que|cuales).*(?:recuerdas|recuerdos|pendientes?)$/.test(p)) {
     const list = /pendiente/.test(p) ? all.filter((x) => x.fact.startsWith('Pendiente')) : all;
-    return { text: list.length ? `${list.map((x) => x.fact).join('. ')}.` : 'No tengo nada guardado.' };
+    return { text: list.length ? `${list.map((x) => x.fact).join('. ')}.` : SAY.empty };
   }
-  if (/que (?:puedes|sabes) hacer|^ayuda$/.test(p)) return { text: HELP };
+  if (/que (?:puedes|sabes) hacer|^ayuda$/.test(p)) return online ? { text: `${SAY.help} ${SAY.helpOnline}`, speech: [SAY.help, SAY.helpOnline] } : { text: SAY.help };
   if (/^(?:hola|buenos dias|buenas tardes|buenas noches|buenas)$/.test(p)) {
-    return { text: 'A su servicio, aunque sin conexión.' };
+    return { text: SAY.hello };
   }
-  if (/^gracias/.test(p)) return { text: 'Un placer.' };
+  if (/^(?:como estas|que tal)/.test(p)) return { text: SAY.fine };
+  if (/^(?:quien eres|como te llamas)/.test(p)) return { text: SAY.who };
+  if (/^(?:muchas )?gracias/.test(p)) return { text: SAY.thanks };
 
   const known = findMemories(original, all);
   if (known.length) return { text: `${known.map((x) => x.fact).join('. ')}.` };
-  return { text: `Sin internet no puedo responder a eso. ${HELP}` };
+
+  if (/\b(?:que tiempo|el tiempo|el clima|que clima|pronostico|temperatura|llover|llueve|llovera|que (?:frio|calor) hace)\b/.test(p)) {
+    if (!online) return { text: SAY.needNet };
+    const at = p.match(/ en (.+?)(?: (?:hoy|manana|ahora))?$/);
+    const from = at ? p.lastIndexOf(` en ${at[1]}`) + 4 : 0;
+    const city = at ? original.slice(from, from + at[1].length) : undefined;
+    return { lookup: { kind: 'weather', city, tomorrow: /\bmanana\b/.test(p) } };
+  }
+  if ((m = p.match(/^(?:llevame|como (?:llego|voy)|ruta|navega|ir)(?: a| al| hasta| hacia)+ (.+)$/))) {
+    return online ? { text: SAY.route, actions: [buildAction({ kind: 'maps', target: tail(m) })] } : { text: SAY.needNet };
+  }
+  if ((m = p.match(/^(?:pon|ponme|reproduce)(?: musica| la cancion| una cancion| canciones)?(?: de)? (.+)$/))) {
+    return online ? { text: SAY.music, actions: [buildAction({ kind: 'music', target: tail(m) })] } : { text: SAY.needNet };
+  }
+  if (!online) return { text: `${SAY.unknown} ${SAY.help}`, speech: [SAY.unknown, SAY.help] };
+
+  const search = {
+    text: SAY.search,
+    actions: [buildAction({ kind: 'web', target: `https://www.google.com/search?q=${encodeURIComponent(original)}` })],
+  };
+  m = p.match(/^(?:quien(?:es)? (?:es|son|fue|fueron|era)|que (?:es|son|fue|significa)|busca(?:me)?|hablame de|cuentame (?:sobre|de)|que sabes (?:de|sobre)|informacion (?:de|sobre)|donde esta|cual es)(?: el| la| los| las| un| una)? (.+)$/);
+  return m ? { lookup: { kind: 'wiki', topic: tail(m) }, fallback: search } : search;
 }

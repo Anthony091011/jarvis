@@ -5,6 +5,8 @@ import { canListen, listen } from './voice.js';
 import { Speaker } from './speaker.js';
 import { listVoices, pickButler } from './elevenlabs.js';
 import { getWeather } from './weather.js';
+import { weatherReply, wikipedia } from './lookup.js';
+import { downloadPack, loadPack, missing } from './voicepack.js';
 import { clearSession, loadSession, loadSettings, memories, saveSession, saveSettings } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -149,7 +151,6 @@ function stopAll() {
 async function send(text) {
   text = text.trim();
   if (!text) return;
-  if (!settings.apiKey && navigator.onLine) return openSettings();
   stopAll();
 
   const mine = (turn = new AbortController());
@@ -206,25 +207,35 @@ async function send(text) {
       },
     });
 
-  const askLocally = () => {
-    const local = answerOffline(text, { memories, shortcuts });
-    answer = local.text;
-    actions.push(...(local.actions ?? []));
+  // Sin Claude: por falta de clave, de red o de respuesta.
+  const askLocally = async (online) => {
+    let reply = answerOffline(text, { memories, shortcuts, online });
+    if (reply.lookup?.kind === 'weather') {
+      reply = { text: await weatherReply(reply.lookup.city, reply.lookup.tomorrow) };
+    } else if (reply.lookup) {
+      reply = (await wikipedia(reply.lookup.topic).catch(() => null)) ?? reply.fallback;
+    }
+    mine.signal.throwIfAborted();
+    answer = reply.text;
+    actions.push(...(reply.actions ?? []));
     bubble.firstChild.textContent = answer;
-    if (settings.speak) speaker.say(answer);
-    return { sources: [] };
+    if (settings.speak) {
+      speaker.sayReply(reply);
+      setState('speaking');
+    }
+    return { sources: reply.sources ?? [] };
   };
 
   try {
     let result;
-    if (!navigator.onLine) {
-      result = askLocally();
+    if (!navigator.onLine || !settings.apiKey) {
+      result = await askLocally(navigator.onLine);
     } else {
       try {
         result = await askClaude();
       } catch (err) {
         if (mine.signal.aborted || !isOffline(err) || answer || acted || actions.length) throw err;
-        result = askLocally();
+        result = await askLocally(false);
       }
     }
     const { sources } = result;
@@ -290,7 +301,6 @@ $('orb').addEventListener('click', () => {
     stopAll();
     return rest();
   }
-  if (!settings.apiKey && navigator.onLine) return openSettings();
   armed = true;
   const typed = $('text').value;
   if (typed.trim()) {
@@ -306,7 +316,7 @@ $('form').addEventListener('submit', (e) => {
   speaker.unlock();
   armed = true;
   const typed = $('text').value;
-  if (settings.apiKey || !navigator.onLine) $('text').value = '';
+  $('text').value = '';
   $('text').blur();
   send(typed);
 });
@@ -366,7 +376,42 @@ async function loadVoices(selected = $('voiceId').value) {
   }
 }
 
-$('elevenKey').addEventListener('change', () => loadVoices());
+// ---------- Voz sin internet ----------
+
+const chosenVoice = () => ({ apiKey: $('elevenKey').value.trim(), voiceId: $('voiceId').value, lang: $('lang').value });
+let downloading = false;
+
+function showPack() {
+  if (downloading) return;
+  const voice = chosenVoice();
+  const todo = voice.voiceId ? missing(voice) : [];
+  $('get-pack').disabled = !voice.apiKey || !todo.length;
+  $('pack-note').textContent = !voice.voiceId
+    ? 'Elige antes una voz de ElevenLabs.'
+    : todo.length
+      ? `Guarda en el teléfono las frases habituales, la hora y la fecha. Gasta una sola vez hasta ${todo.join('').length} créditos.`
+      : 'Descargada: esta voz también funciona sin internet.';
+}
+
+$('voiceId').addEventListener('change', showPack);
+$('lang').addEventListener('change', showPack);
+$('get-pack').addEventListener('click', async () => {
+  downloading = true;
+  $('get-pack').disabled = true;
+  let problem = '';
+  try {
+    await downloadPack(chosenVoice(), (done, total) => {
+      $('pack-note').textContent = `Descargando ${done + 1} de ${total}. No cierres Jarvis.`;
+    });
+  } catch (err) {
+    problem = `${err.message} Lo descargado se conserva; pulsa para seguir. `;
+  }
+  downloading = false;
+  showPack();
+  $('pack-note').textContent = problem + $('pack-note').textContent;
+});
+
+$('elevenKey').addEventListener('change', () => loadVoices().then(showPack));
 $('try-voice').addEventListener('click', () => {
   speaker.cancel();
   speaker = makeSpeaker({ lang: $('lang').value, elevenKey: $('elevenKey').value.trim(), voiceId: $('voiceId').value });
@@ -383,7 +428,8 @@ function openSettings() {
   $('speak').checked = settings.speak;
   $('handsFree').checked = settings.handsFree;
   $('wakeWord').checked = settings.wakeWord;
-  loadVoices(settings.voiceId);
+  loadVoices(settings.voiceId).then(showPack);
+  showPack();
   renderMemories();
   if (!$('settings').open) $('settings').showModal();
 }
@@ -401,6 +447,7 @@ $('settings').addEventListener('close', () => {
 $('settings-form').addEventListener('submit', () => {
   const before = settings;
   settings = {
+    configured: true,
     apiKey: $('apiKey').value.trim(),
     name: $('name').value.trim(),
     model: $('model').value,
@@ -436,7 +483,7 @@ window.addEventListener('hashchange', readHash);
 
 // Cualquier toque concede a la vez el sonido y el micrófono.
 document.addEventListener('click', (e) => {
-  if ($('settings').contains(e.target) || !settings.apiKey) return;
+  if ($('settings').contains(e.target)) return;
   speaker.unlock();
   if (armed) return;
   armed = true;
@@ -453,7 +500,9 @@ window.addEventListener('online', () => {
   if (state === 'idle') rest();
 });
 
-if (!settings.apiKey && navigator.onLine) {
+loadPack().then(showPack);
+
+if (!settings.configured && !settings.apiKey && !settings.elevenKey) {
   openSettings();
 } else if (settings.wakeWord && canListen && !$('text').value) {
   // Si iOS ya tiene el permiso, empieza a escuchar nada más abrirse.

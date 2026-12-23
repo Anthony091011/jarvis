@@ -9,7 +9,7 @@ const read = (key, fallback) => {
 const write = (key, value) => localStorage.setItem(`jarvis.${key}`, JSON.stringify(value));
 
 export const loadSettings = () => ({
-  apiKey: '', name: '', model: '', lang: 'es-ES', speak: true, handsFree: false, wakeWord: true, elevenKey: '', voiceId: '', shortcuts: '',
+  configured: false, apiKey: '', name: '', model: '', lang: 'es-ES', speak: true, handsFree: false, wakeWord: true, elevenKey: '', voiceId: '', shortcuts: '',
   ...read('settings', {}),
 });
 export const saveSettings = (s) => write('settings', s);

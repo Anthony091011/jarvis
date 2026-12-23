@@ -1,5 +1,6 @@
 // Lee la respuesta en voz alta mientras llega, frase a frase.
 import { synthesize } from './elevenlabs.js';
+import { getClip, hasClip } from './voicepack.js';
 
 // 0,1 s de silencio en WAV (8 kHz, 8 bits), para desbloquear el sonido.
 function silence() {
@@ -70,6 +71,13 @@ export class Speaker {
     this.buffer = '';
   }
 
+  // Usa los trozos guardados si están todos; si no, la frase entera de una vez.
+  sayReply({ text, speech = [text] }) {
+    const voice = { ...this.cloud, lang: this.lang };
+    if (this.cloud && speech.every((s) => hasClip(voice, s))) speech.forEach((s) => this.say(s));
+    else this.say(text);
+  }
+
   say(raw) {
     const text = cleanForSpeech(raw);
     if (!text) return;
@@ -86,6 +94,9 @@ export class Speaker {
   }
 
   async download(text, signal) {
+    if (!this.cloud || signal.aborted) return null;
+    const clip = await getClip({ ...this.cloud, lang: this.lang }, text).catch(() => null);
+    if (clip) return clip;
     if (!this.cloud || signal.aborted || !navigator.onLine) return null;
     try {
       return await synthesize({ ...this.cloud, text, lang: this.lang, signal });
