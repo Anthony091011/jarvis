@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAction, parseShortcuts } from '../src/actions.js';
 import { ask, newConversation } from '../src/brain.js';
-import { cleanForSpeech, takeSentences } from '../src/voice.js';
+import { cleanForSpeech, takeSentences } from '../src/speaker.js';
+import { afterWakeWord } from '../src/voice.js';
+import { pickButler } from '../src/elevenlabs.js';
 
 const convo = (model) => newConversation({ name: 'Ana', memories: [], shortcuts: [] }, model);
 const text = (t) => ({ type: 'text', text: t });
@@ -73,4 +75,17 @@ test('voz: separa frases y limpia el texto', () => {
   assert.deepEqual(takeSentences('Hola. Son 3.5 gra'), ['Hola. ', 'Son 3.5 gra']);
   assert.deepEqual(takeSentences('Sin acabar'), ['', 'Sin acabar']);
   assert.equal(cleanForSpeech('**Hola** https://a.b/c `x`'), 'Hola x');
+});
+
+test('activación: reconoce el nombre y toma lo que sigue', () => {
+  assert.equal(afterWakeWord('oye Jarvis, ¿qué hora es?'), 'qué hora es?');
+  assert.equal(afterWakeWord('Yarvis'), '');
+  assert.equal(afterWakeWord('estamos hablando de otra cosa'), null);
+  assert.equal(afterWakeWord('los jarvisianos'), null);
+});
+
+test('voz: propone una masculina británica', () => {
+  const v = (id, gender, accent) => ({ id, labels: { gender, accent } });
+  assert.equal(pickButler([v('a', 'female', 'british'), v('b', 'male', 'american'), v('c', 'male', 'british')]).id, 'c');
+  assert.equal(pickButler([]), undefined);
 });

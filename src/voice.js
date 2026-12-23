@@ -1,37 +1,98 @@
-// Voz con las APIs del navegador (Safari en iOS usa Siri para ambas).
+// Oído (reconocimiento de Safari) y palabra de activación.
 const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-const SILENCE_MS = 1500;
+const SILENCE_MS = 1500; // pausa que da por terminada la frase
+const FIRST_WORD_MS = 6000; // margen para empezar a hablar tras «Jarvis»
+const START_MS = 4000;
 
 export const canListen = Boolean(Recognition);
 
-export function listen({ lang, onPartial }) {
+// Variantes con las que el reconocedor en español suele escribir «Jarvis».
+const WAKE = /(?<!\p{L})(?:jarvis|járvis|jarbis|yarvis|yarbis|llarvis|harvis|charvis|jervis|djarvis)(?!\p{L})[\s,.:;!¡?¿]*/iu;
+
+// Devuelve lo dicho después de «Jarvis», o null si no se ha nombrado.
+export function afterWakeWord(text) {
+  const match = WAKE.exec(text);
+  return match ? text.slice(match.index + match[0].length) : null;
+}
+
+/**
+ * Escucha una orden. Con `wake`, ignora todo hasta oír «Jarvis» y toma lo que sigue.
+ * `done` da la orden ('' si no hubo); `woken()` indica si llegó a activarse.
+ */
+export function listen({ lang, wake = false, onWake = () => {}, onPartial }) {
   const rec = new Recognition();
   rec.lang = lang;
   rec.interimResults = true;
-  rec.continuous = false;
-  let heard = '';
+  rec.continuous = wake;
+  let all = '';
+  let command = '';
+  let awake = !wake;
+  let skip = 0; // texto anterior a un toque manual, que no forma parte de la orden
   let timer;
+  let startTimer;
+
+  const clear = () => {
+    clearTimeout(timer);
+    clearTimeout(startTimer);
+  };
+  const stopIn = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => rec.stop(), ms);
+  };
+  const wakeUp = () => {
+    awake = true;
+    onWake();
+  };
 
   const done = new Promise((resolve, reject) => {
+    // Safari a veces acepta start() y no arranca nunca.
+    startTimer = setTimeout(() => {
+      reject(new Error('El micrófono no arranca. Toca el círculo para reintentarlo.'));
+      rec.abort();
+    }, START_MS);
+    rec.onstart = () => clearTimeout(startTimer);
     rec.onresult = (e) => {
-      heard = Array.from(e.results, (r) => r[0].transcript).join(' ').trim();
-      onPartial(heard);
-      // Safari no siempre marca el final de la frase: se corta tras un silencio.
-      clearTimeout(timer);
-      timer = setTimeout(() => rec.stop(), SILENCE_MS);
+      all = Array.from(e.results, (r) => r[0].transcript).join(' ').replace(/\s+/g, ' ').trim();
+      const named = wake && !skip ? afterWakeWord(all) : null;
+      if (!awake && named === null) return;
+      if (!awake) wakeUp();
+      command = (named ?? all.slice(skip)).trim();
+      onPartial(command);
+      stopIn(command ? SILENCE_MS : FIRST_WORD_MS);
     };
     rec.onerror = (e) => {
-      clearTimeout(timer);
+      clear();
       if (e.error === 'no-speech' || e.error === 'aborted') resolve('');
       else reject(new Error(micMessage(e.error)));
     };
     rec.onend = () => {
-      clearTimeout(timer);
-      resolve(heard);
+      clear();
+      resolve(command);
     };
   });
-  rec.start();
-  return { done, stop: () => rec.stop(), cancel: () => { heard = ''; rec.abort(); } };
+  try {
+    rec.start();
+  } catch (err) {
+    clear();
+    throw err;
+  }
+
+  return {
+    done,
+    woken: () => awake,
+    stop: () => rec.stop(),
+    cancel() {
+      command = '';
+      clear();
+      rec.abort();
+    },
+    // Toque manual mientras se esperaba la palabra: escucha desde ya.
+    wakeNow() {
+      skip = all.length;
+      wakeUp();
+      stopIn(FIRST_WORD_MS);
+    },
+  };
 }
 
 function micMessage(code) {
@@ -39,72 +100,4 @@ function micMessage(code) {
     return 'El micrófono está bloqueado. Permítelo y activa Dictado en Ajustes > General > Teclado. Si usas el icono de inicio, prueba en Safari o dicta con el micrófono del teclado.';
   }
   return `No he podido escucharte (${code}).`;
-}
-
-export const cleanForSpeech = (text) =>
-  text.replace(/https?:\/\/\S+/g, '').replace(/[*_#`]/g, '').replace(/\s+/g, ' ').trim();
-
-// Separa las frases terminadas del texto que aún está llegando.
-export function takeSentences(buffer) {
-  const match = buffer.match(/^[\s\S]*(?:[.!?…]["»”)]*\s|\n)/);
-  return match ? [match[0], buffer.slice(match[0].length)] : ['', buffer];
-}
-
-// Lee en voz alta mientras llega la respuesta, frase a frase.
-export class Speaker {
-  constructor(lang) {
-    this.lang = lang;
-    this.pending = new Set(); // también evita que Safari libere las frases antes de terminar
-    this.buffer = '';
-    this.idle = [];
-  }
-
-  // iOS solo permite hablar si la primera vez ocurre dentro de un toque.
-  unlock() {
-    if (this.unlocked || !globalThis.speechSynthesis) return;
-    const u = new SpeechSynthesisUtterance(' ');
-    u.volume = 0;
-    speechSynthesis.speak(u);
-    this.unlocked = true;
-  }
-
-  push(text) {
-    const [ready, rest] = takeSentences(this.buffer + text);
-    this.buffer = rest;
-    this.say(ready);
-  }
-
-  flush() {
-    this.say(this.buffer);
-    this.buffer = '';
-  }
-
-  say(text) {
-    const clean = cleanForSpeech(text);
-    if (!clean || !globalThis.speechSynthesis) return;
-    const u = new SpeechSynthesisUtterance(clean);
-    u.lang = this.lang;
-    const voices = speechSynthesis.getVoices();
-    const voice = voices.find((v) => v.lang.replace('_', '-') === this.lang);
-    if (voice) u.voice = voice;
-    u.onend = u.onerror = () => this.finish(u);
-    this.pending.add(u);
-    speechSynthesis.speak(u);
-  }
-
-  finish(u) {
-    this.pending.delete(u);
-    if (!this.pending.size) this.idle.splice(0).forEach((resolve) => resolve());
-  }
-
-  whenDone() {
-    return this.pending.size ? new Promise((resolve) => this.idle.push(resolve)) : Promise.resolve();
-  }
-
-  cancel() {
-    this.buffer = '';
-    this.pending.clear();
-    globalThis.speechSynthesis?.cancel();
-    this.idle.splice(0).forEach((resolve) => resolve());
-  }
 }

@@ -1,18 +1,31 @@
 import { ask, DEFAULT_MODEL, explainError, makeClient, MODELS, newConversation } from './brain.js';
 import { buildAction, parseShortcuts } from './actions.js';
-import { canListen, listen, Speaker } from './voice.js';
+import { canListen, listen } from './voice.js';
+import { Speaker } from './speaker.js';
+import { listVoices, pickButler } from './elevenlabs.js';
 import { getWeather } from './weather.js';
 import { clearSession, loadSession, loadSettings, memories, saveSession, saveSettings } from './store.js';
 
 const $ = (id) => document.getElementById(id);
-const STATUS = { idle: 'Toca para hablar', listening: 'Te escucho…', thinking: 'Pensando…', speaking: 'Toca para interrumpir' };
+const STATUS = { idle: 'Toca para hablar', waiting: 'Di «Jarvis» o toca', listening: 'Te escucho…', thinking: 'Pensando…', speaking: 'Toca para interrumpir' };
 
 let settings = loadSettings();
 let session = loadSession() ?? { conversation: null, log: [] };
-let speaker = new Speaker(settings.lang);
+let speaker = makeSpeaker();
 let state = 'idle';
 let turn = null; // AbortController de la petición en curso
 let mic = null;
+let armed = false; // iOS exige un toque antes de poder usar el micrófono
+let screenLock = null;
+
+function makeSpeaker(from = settings) {
+  const cloud = from.elevenKey && from.voiceId ? { apiKey: from.elevenKey, voiceId: from.voiceId } : null;
+  return new Speaker({
+    lang: from.lang,
+    cloud,
+    onError: (err) => addBubble('error', `${err.message} Uso la voz del iPhone.`),
+  });
+}
 
 function setState(next) {
   state = next;
@@ -64,6 +77,63 @@ function resetConversation() {
 }
 
 // ---------- Turnos ----------
+
+// Reposo: si está activada la palabra «Jarvis», se queda esperándola.
+function rest() {
+  setState('idle');
+  if (settings.wakeWord && armed && canListen && !document.hidden && !$('settings').open) waitForName();
+}
+
+async function keepScreenOn(on) {
+  if (!on) {
+    screenLock?.release();
+    screenLock = null;
+  } else if (!screenLock || screenLock.released) {
+    screenLock = await navigator.wakeLock?.request('screen').catch(() => null);
+  }
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForName() {
+  keepScreenOn(true);
+  let failures = 0;
+  // Safari corta la escucha cada poco: se renueva hasta oír el nombre.
+  while (true) {
+    const startedAt = Date.now();
+    let mine;
+    try {
+      mine = mic = listen({
+        lang: settings.lang,
+        wake: true,
+        onWake: () => setState('listening'),
+        onPartial: (t) => ($('text').value = t),
+      });
+      setState('waiting');
+      const heard = await mine.done;
+      if (mic !== mine) return;
+      if (mine.woken()) {
+        $('text').value = '';
+        if (heard) {
+          mic = null;
+          return send(heard);
+        }
+      }
+      failures = Date.now() - startedAt < 1000 ? failures + 1 : 0;
+      if (failures >= 5) throw new Error('Safari ha cortado la escucha. Toca el círculo para reanudarla.');
+    } catch (err) {
+      if (mine && mic !== mine) return;
+      mic = null;
+      armed = false;
+      keepScreenOn(false);
+      setState('idle');
+      addBubble('error', err.message);
+      return;
+    }
+    await pause(300);
+    if (mic !== mine) return;
+  }
+}
 
 function stopAll() {
   turn?.abort();
@@ -126,7 +196,7 @@ async function send(text) {
         bubble.scrollIntoView({ block: 'end' });
         if (settings.speak) {
           speaker.push(delta);
-          if (speaker.pending.size) setState('speaking');
+          if (speaker.speaking) setState('speaking');
         }
       },
     });
@@ -137,13 +207,13 @@ async function send(text) {
 
     if (settings.speak) {
       speaker.flush();
-      if (speaker.pending.size) setState('speaking');
+      if (speaker.speaking) setState('speaking');
       await speaker.whenDone();
     }
     if (turn !== mine) return;
     turn = null;
-    setState('idle');
     if (settings.handsFree && canListen) startListening();
+    else rest();
   } catch (err) {
     if (mine.signal.aborted) {
       // Interrumpido antes de terminar: Claude no lo recordará, así que no se deja a medias.
@@ -157,7 +227,7 @@ async function send(text) {
     speaker.cancel();
     addBubble('error', explainError(err));
     if (!$('text').value) $('text').value = text; // para reintentar sin volver a dictar
-    setState('idle');
+    rest();
   }
 }
 
@@ -173,12 +243,13 @@ async function startListening() {
     const heard = await mine.done;
     if (mic !== mine) return;
     mic = null;
-    setState('idle');
     $('text').value = '';
-    await send(heard);
+    if (heard) await send(heard);
+    else rest();
   } catch (err) {
     if (mine && mic !== mine) return;
     mic = null;
+    armed = false;
     setState('idle');
     addBubble('error', err.message);
   }
@@ -187,26 +258,41 @@ async function startListening() {
 $('orb').addEventListener('click', () => {
   speaker.unlock();
   if (state === 'listening') return mic.stop();
-  if (state !== 'idle') return stopAll();
+  if (state === 'thinking' || state === 'speaking') {
+    stopAll();
+    return rest();
+  }
   if (!settings.apiKey) return openSettings();
+  armed = true;
   const typed = $('text').value;
   if (typed.trim()) {
     $('text').value = '';
     return send(typed);
   }
+  if (state === 'waiting' && mic) return mic.wakeNow();
   startListening();
 });
 
 $('form').addEventListener('submit', (e) => {
   e.preventDefault();
   speaker.unlock();
+  armed = true;
   const typed = $('text').value;
   if (settings.apiKey) $('text').value = '';
   $('text').blur();
   send(typed);
 });
 
-$('new').addEventListener('click', resetConversation);
+$('new').addEventListener('click', () => {
+  resetConversation();
+  rest();
+});
+
+// En segundo plano iOS corta el micrófono; al volver se retoma la espera.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (state === 'waiting' || state === 'listening')) stopAll();
+  else if (!document.hidden && state === 'idle') rest();
+});
 
 // ---------- Ajustes ----------
 
@@ -229,18 +315,61 @@ function renderMemories() {
   $('no-memories').hidden = items.length > 0;
 }
 
+// Rellena la lista de voces; si no hay ninguna elegida, propone la más «Jarvis».
+async function loadVoices(selected = $('voiceId').value) {
+  const key = $('elevenKey').value.trim();
+  const note = (t) => ($('voice-note').textContent = t);
+  $('voiceId').replaceChildren(new Option('Voz del iPhone', ''));
+  $('voice-note').className = 'hint';
+  if (!key) return note('Sin clave se usa la voz del iPhone, más robótica.');
+  if (selected) $('voiceId').add(new Option('Voz elegida', selected, true, true)); // por si falla la carga
+  note('Cargando voces…');
+  try {
+    const voices = await listVoices(key);
+    if (key !== $('elevenKey').value.trim()) return;
+    $('voiceId').replaceChildren(
+      new Option('Voz del iPhone', ''),
+      ...voices.map((v) => new Option([v.name, v.labels.accent].filter(Boolean).join(' · '), v.id)),
+    );
+    $('voiceId').value = voices.some((v) => v.id === selected) ? selected : (pickButler(voices)?.id ?? '');
+    note(`${voices.length} voces disponibles.`);
+  } catch (err) {
+    note(err.message);
+  }
+}
+
+$('elevenKey').addEventListener('change', () => loadVoices());
+$('try-voice').addEventListener('click', () => {
+  speaker.cancel();
+  speaker = makeSpeaker({ lang: $('lang').value, elevenKey: $('elevenKey').value.trim(), voiceId: $('voiceId').value });
+  speaker.onError = (err) => ($('voice-note').textContent = err.message);
+  speaker.unlock();
+  const english = $('lang').value.startsWith('en');
+  speaker.say(english ? 'Good evening. All systems are at your disposal.' : 'Buenas noches. Todos los sistemas están a su disposición.');
+});
+
 function openSettings() {
   stopAll();
-  for (const key of ['apiKey', 'name', 'lang', 'shortcuts']) $(key).value = settings[key];
+  for (const key of ['apiKey', 'name', 'lang', 'shortcuts', 'elevenKey']) $(key).value = settings[key];
   $('model').value = settings.model || DEFAULT_MODEL;
   $('speak').checked = settings.speak;
   $('handsFree').checked = settings.handsFree;
+  $('wakeWord').checked = settings.wakeWord;
+  loadVoices(settings.voiceId);
   renderMemories();
   if (!$('settings').open) $('settings').showModal();
 }
 
 $('open-settings').addEventListener('click', openSettings);
 $('cancel').addEventListener('click', () => $('settings').close());
+$('settings').addEventListener('close', () => {
+  const { unlocked, audio } = speaker;
+  speaker.cancel();
+  speaker = makeSpeaker();
+  Object.assign(speaker, { unlocked, audio }); // conserva el permiso de sonido de iOS
+  if (!settings.wakeWord) keepScreenOn(false);
+  rest();
+});
 $('settings-form').addEventListener('submit', () => {
   const before = settings;
   settings = {
@@ -251,9 +380,11 @@ $('settings-form').addEventListener('submit', () => {
     shortcuts: $('shortcuts').value,
     speak: $('speak').checked,
     handsFree: $('handsFree').checked,
+    wakeWord: $('wakeWord').checked,
+    elevenKey: $('elevenKey').value.trim(),
+    voiceId: $('voiceId').value,
   };
   saveSettings(settings);
-  speaker.lang = settings.lang;
   // Estos ajustes forman parte de las instrucciones fijas de la conversación.
   if (['name', 'model', 'shortcuts'].some((k) => before[k] !== settings[k])) resetConversation();
 });

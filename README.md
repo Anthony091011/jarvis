@@ -4,7 +4,9 @@ Asistente personal por voz para iPhone, con Claude como cerebro. Es una web que 
 
 ## Qué hace
 
+- Se activa al decir «Jarvis» con la app abierta, o al tocar el círculo.
 - Conversa por voz o por texto, y busca en internet.
+- Habla con una voz natural (ElevenLabs) o con la del iPhone.
 - Da el tiempo de tu ubicación o de una ciudad.
 - Recuerda lo que le pidas («recuerda que el teléfono de mamá es…»).
 - Prepara llamadas, mensajes, WhatsApp, correos, rutas y música. Tú confirmas tocando un botón.
@@ -30,15 +32,29 @@ Jarvis Recordatorio: crea un recordatorio con el texto recibido
 
 Sirve igual para alarmas, notas o luces de Casa.
 
-**«Oye Siri, Jarvis».** Crea un atajo llamado `Jarvis` con tres acciones: «Dictar texto», «Codificar URL» y «Abrir URL» con `https://<usuario>.github.io/jarvis/#q=` seguido del texto codificado. Se abrirá en Safari con la pregunta escrita; toca el círculo para enviarla.
+## Decir «Jarvis»
+
+**Con la app abierta.** Toca el círculo una vez al abrirla (iOS lo exige) y desde entonces di «Jarvis, …». La pantalla queda encendida mientras espera, y eso gasta batería. Se desactiva en Ajustes.
+
+**Desde fuera de la app (iOS 18).** Atajos vocales lanza un atajo con una frase tuya, sin «Oye Siri»:
+
+1. En la app Atajos crea uno llamado `Abrir Jarvis` con tres acciones: «Dictar texto», «Codificar URL» y «Abrir URL» con `https://<usuario>.github.io/jarvis/#q=` seguido del texto codificado.
+2. En Ajustes > Accesibilidad > Atajos vocales, añade ese atajo y graba la frase, por ejemplo «Despierta, Jarvis». Si usas solo «Jarvis», también saltará cuando la app ya esté abierta.
+3. Al decirla, dictas la pregunta y se abre Safari con ella escrita. Toca el círculo para enviarla.
+
+Con versiones anteriores sirve el mismo atajo con «Oye Siri, abrir Jarvis».
+
+## Voz natural
+
+Crea una clave en [elevenlabs.io](https://elevenlabs.io) con permiso para texto a voz y para leer voces, y pégala en Ajustes. Jarvis propone una voz masculina británica; puedes elegir otra y probarla. ElevenLabs cobra por caracteres según su plan. Si falla o se acaba el saldo, sigue con la voz del iPhone.
 
 ## Límites de iOS
 
-Una web no puede escuchar en segundo plano ni responder a «Jarvis» con el teléfono bloqueado. Tampoco puede leer contactos, agenda o mensajes, ni enviar nada sin que lo toques.
+Una web no puede escuchar en segundo plano ni con el teléfono bloqueado. Tampoco puede leer contactos, agenda o mensajes, ni enviar nada sin que lo toques.
 
 ## Privacidad
 
-La clave, la memoria y la conversación se guardan solo en el navegador del teléfono. Lo que dices se envía a la API de Claude; el reconocimiento de voz lo hace Apple. Para el tiempo se envían a Open-Meteo la ciudad o unas coordenadas aproximadas. Otras webs publicadas en el mismo `<usuario>.github.io` comparten almacenamiento con Jarvis: no publiques ahí código en el que no confíes.
+Las claves, la memoria y la conversación se guardan solo en el navegador del teléfono. Lo que dices se envía a la API de Claude; el reconocimiento de voz lo hace Apple, también mientras espera oír «Jarvis». Si usas ElevenLabs, recibe el texto de las respuestas. Para el tiempo se envían a Open-Meteo la ciudad o unas coordenadas aproximadas. Otras webs publicadas en el mismo `<usuario>.github.io` comparten almacenamiento con Jarvis: no publiques ahí código en el que no confíes.
 
 ## Desarrollo
 

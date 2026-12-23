@@ -34,6 +34,7 @@ footer { display: flex; flex-direction: column; align-items: center; gap: 6px; p
 [data-state="listening"] #orb span { background: radial-gradient(circle at 50% 40%, #fff1dc, var(--warm) 45%, #8a4b00); animation: pulse 1s ease-in-out infinite; }
 [data-state="thinking"] #orb { border-style: dashed; animation: spin 3s linear infinite; }
 [data-state="speaking"] #orb span { animation: pulse .6s ease-in-out infinite; }
+[data-state="waiting"] #orb span { animation: pulse 4s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(1.18); } }
 @keyframes spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { #orb, #orb span { animation: none !important; } }

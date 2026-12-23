@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.elevenlabs.io; media-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Jarvis</title>
 <meta name="theme-color" content="#050b14">
@@ -46,7 +46,7 @@
     <label>Modelo
       <select id="model"></select>
     </label>
-    <label>Voz e idioma
+    <label>Idioma
       <select id="lang">
         <option value="es-ES">Español (España)</option>
         <option value="es-MX">Español (México)</option>
@@ -55,6 +55,16 @@
         <option value="en-US">Inglés (EE. UU.)</option>
       </select>
     </label>
+    <label>Clave de ElevenLabs, para una voz natural (opcional)
+      <input id="elevenKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <label>Voz
+      <select id="voiceId"></select>
+    </label>
+    <p id="voice-note" class="hint" role="status"></p>
+    <button id="try-voice" type="button">Probar voz</button>
+    <label class="check"><input id="wakeWord" type="checkbox"> Activarse al decir «Jarvis»</label>
+    <p class="hint">Con Jarvis abierto en pantalla y tras un primer toque. La pantalla no se apaga mientras espera.</p>
     <label class="check"><input id="speak" type="checkbox"> Responder en voz alta</label>
     <label class="check"><input id="handsFree" type="checkbox"> Volver a escuchar tras responder</label>
     <label>Atajos de iPhone que puede usar
