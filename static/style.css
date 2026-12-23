@@ -1,0 +1,56 @@
+:root { --bg: #050b14; --panel: #0e1b2b; --line: #21405c; --text: #e6f3fb; --muted: #8fb0c6; --glow: #4fd1ff; --warm: #ffb454; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font: 17px/1.45 -apple-system, system-ui, sans-serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+button, input, select, textarea { font: inherit; color: inherit; } /* 17px: evita el zoom de iOS */
+button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+
+header { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; }
+header button { border: 0; background: none; color: var(--muted); padding: 0 4px; }
+h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; }
+
+#log { flex: 1; overflow-y: auto; padding: 8px 16px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 86%; overflow-wrap: anywhere; }
+.msg:first-child { margin-top: auto; }
+.msg p { margin: 0; white-space: pre-wrap; }
+.msg p:empty { display: none; }
+.user { align-self: flex-end; background: #17415c; padding: 9px 14px; border-radius: 18px; }
+.jarvis { align-self: flex-start; }
+.error { align-self: stretch; max-width: none; color: var(--warm); }
+.cancelled { opacity: .5; }
+.action { display: block; margin-top: 10px; padding: 12px 16px; border-radius: 12px; background: var(--glow); color: #04202e; font-weight: 600; text-decoration: none; }
+.source { display: block; padding: 8px 0 0; color: var(--muted); font-size: 14px; }
+
+footer { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 16px 12px; }
+#orb { width: 112px; height: 112px; padding: 0; border-radius: 50%; border: 2px solid var(--glow); background: none; display: grid; place-items: center; }
+#orb span { width: 76px; height: 76px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, #d8f6ff, var(--glow) 45%, #0b5f86); transition: transform .3s; }
+[data-state="listening"] #orb { border-color: var(--warm); }
+[data-state="listening"] #orb span { background: radial-gradient(circle at 50% 40%, #fff1dc, var(--warm) 45%, #8a4b00); animation: pulse 1s ease-in-out infinite; }
+[data-state="thinking"] #orb { border-style: dashed; animation: spin 3s linear infinite; }
+[data-state="speaking"] #orb span { animation: pulse .6s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.18); } }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { #orb, #orb span { animation: none !important; } }
+#status { color: var(--muted); font-size: 15px; min-height: 22px; }
+#form { display: flex; gap: 8px; width: 100%; }
+input:not([type=checkbox]), select, textarea { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+
+dialog { width: 100%; max-width: 520px; max-height: 100dvh; margin: auto; border: 0; background: var(--bg); color: var(--text); padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; }
+dialog::backdrop { background: rgb(0 0 0 / .7); }
+#settings-form { display: grid; gap: 14px; }
+h2, h3 { margin: 0; }
+h3 { font-size: 17px; }
+label { display: grid; gap: 6px; }
+.check { grid-template-columns: auto 1fr; align-items: center; min-height: 32px; gap: 10px; }
+.check input { width: 22px; height: 22px; accent-color: var(--glow); }
+.hint { margin: -6px 0 0; color: var(--muted); font-size: 14px; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.primary { background: var(--glow); border-color: var(--glow); color: #04202e; font-weight: 600; }

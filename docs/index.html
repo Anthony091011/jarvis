@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Jarvis</title>
+<meta name="theme-color" content="#050b14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-state="idle">
+<header>
+  <button id="new" type="button">Nueva</button>
+  <h1>JARVIS</h1>
+  <button id="open-settings" type="button">Ajustes</button>
+</header>
+
+<main id="log" aria-live="polite"></main>
+
+<footer>
+  <button id="orb" type="button" aria-labelledby="status"><span></span></button>
+  <div id="status" role="status"></div>
+  <form id="form">
+    <input id="text" type="text" placeholder="O escribe aquí" aria-label="Mensaje" autocomplete="off" enterkeyhint="send">
+    <button type="submit">Enviar</button>
+  </form>
+</footer>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form id="settings-form" method="dialog">
+    <h2 id="settings-title">Ajustes</h2>
+    <label>Clave de API de Claude
+      <input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <p class="hint">Se crea en platform.claude.com. Se guarda solo en este teléfono y el uso se cobra a tu cuenta.</p>
+    <label>Cómo debe llamarte
+      <input id="name" type="text" autocomplete="off">
+    </label>
+    <label>Modelo
+      <select id="model"></select>
+    </label>
+    <label>Voz e idioma
+      <select id="lang">
+        <option value="es-ES">Español (España)</option>
+        <option value="es-MX">Español (México)</option>
+        <option value="es-US">Español (EE. UU.)</option>
+        <option value="en-GB">Inglés (Reino Unido)</option>
+        <option value="en-US">Inglés (EE. UU.)</option>
+      </select>
+    </label>
+    <label class="check"><input id="speak" type="checkbox"> Responder en voz alta</label>
+    <label class="check"><input id="handsFree" type="checkbox"> Volver a escuchar tras responder</label>
+    <label>Atajos de iPhone que puede usar
+      <textarea id="shortcuts" rows="3" placeholder="Jarvis Recordatorio: crea un recordatorio con el texto"></textarea>
+    </label>
+    <p class="hint">Uno por línea, con el nombre exacto: «Nombre: qué hace».</p>
+    <h3>Memoria</h3>
+    <p id="no-memories" class="hint">Vacía. Dile «recuerda que…».</p>
+    <ul id="memories"></ul>
+    <div class="buttons">
+      <button id="cancel" type="button">Cancelar</button>
+      <button type="submit" class="primary">Guardar</button>
+    </div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
