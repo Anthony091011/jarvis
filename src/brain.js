@@ -86,7 +86,7 @@ export function newConversation(context, model = DEFAULT_MODEL) {
 
 export function makeClient(apiKey) {
   // La clave es la del propio usuario y solo vive en su teléfono.
-  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 20_000, maxRetries: 1 });
 }
 
 function validate(tool, input) {
@@ -173,6 +173,8 @@ export async function ask({ client, conversation, text, handlers, onText = () =>
     throw err;
   }
 }
+
+export const isOffline = (err) => err instanceof Anthropic.APIConnectionError;
 
 export function explainError(err) {
   if (err instanceof Anthropic.AuthenticationError) return 'La clave de API no es válida. Revísala en Ajustes.';

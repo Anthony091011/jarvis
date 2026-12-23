@@ -4,6 +4,7 @@ import { buildAction, parseShortcuts } from '../src/actions.js';
 import { ask, newConversation } from '../src/brain.js';
 import { cleanForSpeech, takeSentences } from '../src/speaker.js';
 import { afterWakeWord } from '../src/voice.js';
+import { answerOffline, calculate } from '../src/offline.js';
 import { pickButler } from '../src/elevenlabs.js';
 
 const convo = (model) => newConversation({ name: 'Ana', memories: [], shortcuts: [] }, model);
@@ -88,4 +89,49 @@ test('voz: propone una masculina británica', () => {
   const v = (id, gender, accent) => ({ id, labels: { gender, accent } });
   assert.equal(pickButler([v('a', 'female', 'british'), v('b', 'male', 'american'), v('c', 'male', 'british')]).id, 'c');
   assert.equal(pickButler([]), undefined);
+});
+
+function offline(facts = [], shortcuts = []) {
+  const list = facts.map((fact, i) => ({ id: String(i), fact }));
+  const memories = {
+    all: () => [...list],
+    add: (fact) => list.push({ id: String(list.length), fact }),
+    remove: (id) => list.splice(list.findIndex((m) => m.id === id), 1),
+  };
+  const now = new Date(2026, 11, 23, 15, 5);
+  return { list, ask: (t) => answerOffline(t, { memories, shortcuts, now }) };
+}
+
+test('sin internet: cálculos', () => {
+  for (const [q, r] of [
+    ['cuánto es 15 por 8', '120'], ['2 más 3 por 4', '14'], ['10 entre 4', '2,5'], ['20 por ciento de 350', '70'],
+    ['0,1 + 0,2', '0,3'], ['100 menos 30 menos 20', '50'], ['10-3', '7'], ['1.500 más 1', '1501'], ['1 entre 0', 'infinito'],
+    ['tengo 3 gatos', null], ['144 dividido entre 12', '12'],
+  ]) assert.equal(calculate(q), r, q);
+});
+
+test('sin internet: hora, fecha y ayuda', () => {
+  const { ask: q } = offline();
+  assert.match(q('¿Qué hora es?').text, /15:05/);
+  assert.match(q('¿qué día es hoy?').text, /miércoles, 23 de diciembre/);
+  assert.match(q('quién ganó la liga').text, /^Sin internet/);
+});
+
+test('sin internet: memoria, llamadas y mensajes', () => {
+  const { list, ask: q } = offline();
+  q('Recuerda que el teléfono de Mamá es +34 600 112 233');
+  assert.equal(list[0].fact, 'el teléfono de Mamá es +34 600 112 233');
+  assert.match(q('¿Cuál es el teléfono de mamá?').text, /600 112 233/);
+  assert.equal(q('llama a mamá').actions[0].url, 'tel:+34600112233');
+  assert.equal(q('Escribe a mamá que Llego tarde').actions[0].url, 'sms:+34600112233&body=Llego%20tarde');
+  assert.equal(q('llama a Pedro').actions, undefined);
+  assert.match(q('qué recuerdas').text, /Mamá/);
+  q('olvida el teléfono de mamá');
+  assert.equal(list.length, 0);
+});
+
+test('sin internet: atajos', () => {
+  const { ask: q } = offline([], [{ name: 'Jarvis Recordatorio' }, { name: 'Luces' }]);
+  assert.match(q('recuérdame comprar pan').actions[0].url, /name=Jarvis%20Recordatorio.*text=comprar%20pan$/);
+  assert.match(q('enciende luces').actions[0].url, /name=Luces/);
 });

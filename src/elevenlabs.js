@@ -8,7 +8,7 @@ async function request(path, apiKey, init = {}) {
     res = await fetch(API + path, { ...init, headers: { 'xi-api-key': apiKey, ...init.headers } });
   } catch (err) {
     if (init.signal?.aborted) throw err;
-    throw new Error('No hay conexión con ElevenLabs.');
+    throw Object.assign(new Error('No hay conexión con ElevenLabs.'), { network: true });
   }
   if (res.ok) return res;
   const { detail } = await res.json().catch(() => ({}));

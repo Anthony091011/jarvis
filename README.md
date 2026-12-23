@@ -34,7 +34,7 @@ Sirve igual para alarmas, notas o luces de Casa.
 
 ## Decir «Jarvis»
 
-**Con la app abierta.** Toca el círculo una vez al abrirla (iOS lo exige) y desde entonces di «Jarvis, …». La pantalla queda encendida mientras espera, y eso gasta batería. Se desactiva en Ajustes.
+**Con la app abierta.** Di «Jarvis, …». Jarvis intenta escuchar nada más abrirse; si iOS no lo permite, toca la pantalla una vez. La pantalla queda encendida mientras espera, y eso gasta batería. Se desactiva en Ajustes.
 
 **Desde fuera de la app (iOS 18).** Atajos vocales lanza un atajo con una frase tuya, sin «Oye Siri»:
 
@@ -43,6 +43,18 @@ Sirve igual para alarmas, notas o luces de Casa.
 3. Al decirla, dictas la pregunta y se abre Safari con ella escrita. Toca el círculo para enviarla.
 
 Con versiones anteriores sirve el mismo atajo con «Oye Siri, abrir Jarvis».
+
+## Sin internet
+
+La app se abre igual tras haberla usado una vez con conexión. En ese modo entiende órdenes sencillas en español:
+
+- «¿Qué hora es?», «¿Qué día es hoy?»
+- «¿Cuánto es 15 por 8?», «20 por ciento de 350»
+- «Recuerda que…», «¿Cuál es el teléfono de mamá?», «Olvida…», «¿Qué recuerdas?»
+- «Llama a mamá», «Escribe a mamá que llego tarde» (SMS, si hay cobertura)
+- «Recuérdame…» y los nombres de tus atajos
+
+Usa la voz del iPhone. Si Safari no reconoce la voz sin red, dicta con el micrófono del teclado. Lo hablado sin conexión no lo ve Claude después, salvo lo guardado en la memoria.
 
 ## Voz natural
 

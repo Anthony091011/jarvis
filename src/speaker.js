@@ -86,11 +86,11 @@ export class Speaker {
   }
 
   async download(text, signal) {
-    if (!this.cloud || signal.aborted) return null;
+    if (!this.cloud || signal.aborted || !navigator.onLine) return null;
     try {
       return await synthesize({ ...this.cloud, text, lang: this.lang, signal });
     } catch (err) {
-      if (!signal.aborted) {
+      if (!signal.aborted && !err.network) {
         this.cloud = null; // sigue con la voz del iPhone en vez de callarse
         this.onError(err);
       }
@@ -117,8 +117,18 @@ export class Speaker {
       u.lang = this.lang;
       const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-') === this.lang);
       if (voice) u.voice = voice;
-      u.onend = u.onerror = resolve;
-      signal.addEventListener('abort', resolve, { once: true });
+      // Sin un toque previo, iOS puede callarse sin avisar: no hay que quedarse esperando.
+      const muted = setTimeout(() => {
+        speechSynthesis.cancel();
+        this.onError(new Error('iOS ha bloqueado el sonido. Toca la pantalla una vez.'));
+        resolve();
+      }, 3000);
+      u.onstart = () => clearTimeout(muted);
+      u.onend = u.onerror = () => {
+        clearTimeout(muted);
+        resolve();
+      };
+      signal.addEventListener('abort', u.onend, { once: true });
       speechSynthesis.speak(u);
     });
   }

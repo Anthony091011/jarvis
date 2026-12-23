@@ -99,5 +99,8 @@ function micMessage(code) {
   if (code === 'not-allowed' || code === 'service-not-allowed') {
     return 'El micrófono está bloqueado. Permítelo y activa Dictado en Ajustes > General > Teclado. Si usas el icono de inicio, prueba en Safari o dicta con el micrófono del teclado.';
   }
+  if (code === 'network') {
+    return 'El reconocimiento de voz de Safari necesita internet ahora mismo. Toca el campo de texto y dicta con el micrófono del teclado.';
+  }
   return `No he podido escucharte (${code}).`;
 }

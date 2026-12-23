@@ -1,4 +1,5 @@
-import { ask, DEFAULT_MODEL, explainError, makeClient, MODELS, newConversation } from './brain.js';
+import { ask, DEFAULT_MODEL, explainError, isOffline, makeClient, MODELS, newConversation } from './brain.js';
+import { answerOffline } from './offline.js';
 import { buildAction, parseShortcuts } from './actions.js';
 import { canListen, listen } from './voice.js';
 import { Speaker } from './speaker.js';
@@ -23,7 +24,7 @@ function makeSpeaker(from = settings) {
   return new Speaker({
     lang: from.lang,
     cloud,
-    onError: (err) => addBubble('error', `${err.message} Uso la voz del iPhone.`),
+    onError: (err) => addBubble('error', err.message),
   });
 }
 
@@ -95,7 +96,7 @@ async function keepScreenOn(on) {
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function waitForName() {
+async function waitForName({ quiet = false } = {}) {
   keepScreenOn(true);
   let failures = 0;
   // Safari corta la escucha cada poco: se renueva hasta oír el nombre.
@@ -127,7 +128,8 @@ async function waitForName() {
       armed = false;
       keepScreenOn(false);
       setState('idle');
-      addBubble('error', err.message);
+      if (quiet) $('status').textContent = 'Toca una vez para activarme';
+      else addBubble('error', err.message);
       return;
     }
     await pause(300);
@@ -147,7 +149,7 @@ function stopAll() {
 async function send(text) {
   text = text.trim();
   if (!text) return;
-  if (!settings.apiKey) return openSettings();
+  if (!settings.apiKey && navigator.onLine) return openSettings();
   stopAll();
 
   const mine = (turn = new AbortController());
@@ -162,6 +164,7 @@ async function send(text) {
   const bubble = addBubble('jarvis');
   const actions = [];
   let answer = '';
+  let acted = false; // ya hizo algo: no se puede repetir en modo local
   setState('thinking');
 
   const handlers = {
@@ -172,18 +175,20 @@ async function send(text) {
     },
     get_weather: getWeather,
     remember({ fact }) {
+      acted = true;
       memories.add(fact);
       return 'Guardado';
     },
     list_memories: () => JSON.stringify(memories.all()),
     forget({ id }) {
+      acted = true;
       memories.remove(id);
       return 'Borrado';
     },
   };
 
-  try {
-    const { sources } = await ask({
+  const askClaude = () =>
+    ask({
       client: makeClient(settings.apiKey),
       conversation: current.conversation,
       text,
@@ -200,6 +205,29 @@ async function send(text) {
         }
       },
     });
+
+  const askLocally = () => {
+    const local = answerOffline(text, { memories, shortcuts });
+    answer = local.text;
+    actions.push(...(local.actions ?? []));
+    bubble.firstChild.textContent = answer;
+    if (settings.speak) speaker.say(answer);
+    return { sources: [] };
+  };
+
+  try {
+    let result;
+    if (!navigator.onLine) {
+      result = askLocally();
+    } else {
+      try {
+        result = await askClaude();
+      } catch (err) {
+        if (mine.signal.aborted || !isOffline(err) || answer || acted || actions.length) throw err;
+        result = askLocally();
+      }
+    }
+    const { sources } = result;
     const reply = { who: 'jarvis', text: answer.trim(), actions, sources };
     decorate(bubble, reply);
     current.log.push({ who: 'user', text }, reply);
@@ -262,7 +290,7 @@ $('orb').addEventListener('click', () => {
     stopAll();
     return rest();
   }
-  if (!settings.apiKey) return openSettings();
+  if (!settings.apiKey && navigator.onLine) return openSettings();
   armed = true;
   const typed = $('text').value;
   if (typed.trim()) {
@@ -278,7 +306,7 @@ $('form').addEventListener('submit', (e) => {
   speaker.unlock();
   armed = true;
   const typed = $('text').value;
-  if (settings.apiKey) $('text').value = '';
+  if (settings.apiKey || !navigator.onLine) $('text').value = '';
   $('text').blur();
   send(typed);
 });
@@ -406,5 +434,31 @@ function readHash() {
 readHash();
 window.addEventListener('hashchange', readHash);
 
-if (!settings.apiKey) openSettings();
+// Cualquier toque concede a la vez el sonido y el micrófono.
+document.addEventListener('click', (e) => {
+  if ($('settings').contains(e.target) || !settings.apiKey) return;
+  speaker.unlock();
+  if (armed) return;
+  armed = true;
+  if (state === 'idle') rest();
+});
+
+function showConnection() {
+  $('offline').hidden = navigator.onLine;
+}
+showConnection();
+window.addEventListener('offline', showConnection);
+window.addEventListener('online', () => {
+  showConnection();
+  if (state === 'idle') rest();
+});
+
+if (!settings.apiKey && navigator.onLine) {
+  openSettings();
+} else if (settings.wakeWord && canListen && !$('text').value) {
+  // Si iOS ya tiene el permiso, empieza a escuchar nada más abrirse.
+  armed = true;
+  waitForName({ quiet: true });
+}
+navigator.storage?.persist?.(); // pide que iOS no borre la memoria por falta de uso
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
